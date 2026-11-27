@@ -413,7 +413,7 @@ const AllYachts = () => {
           <div className={s.viewPageBody}>
 
             {/* Carousel hero */}
-            {selectedYacht.images?.length > 0 && (
+            {false && selectedYacht.images?.length > 0 && ( /* image banner hidden on View Yacht (set to true to bring it back) */
               <div className={s.viewCarouselWrap}>
                 <Carousel images={selectedYacht.images} />
               </div>

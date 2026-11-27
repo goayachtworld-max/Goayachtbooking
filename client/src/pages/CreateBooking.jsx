@@ -12,6 +12,7 @@ import { adjustSlots } from "../utils/slotEngine";
 import { toast } from "react-hot-toast";
 import { createTransactionAndUpdateBooking } from "../services/operations/transactionAPI";
 import { getEmployeesForBookingAPI } from "../services/operations/employeeAPI";
+import YachtSelect from "../components/YachtSelect";
 
 function CreateBooking() {
   const navigate = useNavigate();
@@ -909,10 +910,7 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
 
                   <div className="cb-f">
                     <label className="cb-lbl">Yacht</label>
-                    <select className="cb-inp" name="yachtId" value={formData.yachtId} onChange={handleChange} required>
-                      <option value="">— Select —</option>
-                      {yachts.map((y) => <option key={y.id || y._id} value={y.id || y._id}>{y.name}</option>)}
-                    </select>
+                    <YachtSelect className="cb-inp" name="yachtId" yachts={yachts} value={formData.yachtId} onChange={handleChange} required />
                   </div>
 
                   <div className="cb-f">

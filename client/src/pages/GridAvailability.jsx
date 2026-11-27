@@ -1675,21 +1675,10 @@ function GridAvailability() {
                 {/* ── FOOTER ── */}
                 <div style={{ padding: "16px 24px 20px", display: "flex", gap: 10 }}>
                   <button
-                    type="button"
-                    onClick={() => setShowLockModal(false)}
-                    style={{
-                      flex: 1, padding: "11px 0", borderRadius: 12,
-                      border: "1.5px solid #e2e8f0", background: "#fff",
-                      color: "#475569", fontSize: 14, fontWeight: 600, cursor: "pointer",
-                    }}
-                  >
-                    Cancel
-                  </button>
-                  <button
                     type="submit"
                     disabled={isLocking}
                     style={{
-                      flex: 2, padding: "11px 0", borderRadius: 12,
+                      flex: 1, padding: "11px 0", borderRadius: 12,
                       background: isLocking
                         ? "#94a3b8"
                         : "linear-gradient(135deg, #c9a84c, #e0b850)",
@@ -1708,6 +1697,28 @@ function GridAvailability() {
                     ) : (
                       <>🔒 Lock Slot</>
                     )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowLockModal(false);
+                      navigate("/create-booking", {
+                        state: {
+                          yachtId,
+                          yachtName: yacht?.name,
+                          date: selectedSlot?.date,
+                          startTime: selectedSlot?.start,
+                          endTime: selectedSlot?.end,
+                        },
+                      });
+                    }}
+                    style={{
+                      flex: 1, padding: "11px 0", borderRadius: 12,
+                      background: "linear-gradient(135deg, #0a2d4a, #0d4a6e)",
+                      border: "none", color: "#fff", fontSize: 14, fontWeight: 700, cursor: "pointer",
+                    }}
+                  >
+                    Create Booking
                   </button>
                 </div>
 

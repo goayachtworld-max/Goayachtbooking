@@ -494,10 +494,10 @@ export default function Reports({ user }) {
   const token = localStorage.getItem("authToken");
 
   /* ── Filters ── */
-  const [fromDate, setFromDate]         = useState(getPast7Days);
-  const [toDate, setToDate]             = useState(getTodayIST);
+  const [fromDate, setFromDate]         = useState(() => new URLSearchParams(window.location.search).get("from") || getPast7Days());
+  const [toDate, setToDate]             = useState(() => new URLSearchParams(window.location.search).get("to") || getTodayIST());
   const [filterYacht, setFilterYacht]   = useState("");
-  const [filterStatus, setFilterStatus] = useState("");
+  const [filterStatus, setFilterStatus] = useState(() => new URLSearchParams(window.location.search).get("status") || "");
   const [searchQuery, setSearchQuery]   = useState("");
 
   /* ── Sort ── */

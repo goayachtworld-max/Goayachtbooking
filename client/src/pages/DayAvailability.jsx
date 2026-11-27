@@ -1302,10 +1302,17 @@ function DayAvailability() {
               </div>
               {/* Footer */}
               <div style={{ padding:"16px 24px 20px",display:"flex",gap:10 }}>
-                <button type="button" onClick={() => setShowLockModal(false)} style={{ flex:1,padding:"11px 0",borderRadius:12,border:"1.5px solid #e2e8f0",background:"#fff",color:"#475569",fontSize:14,fontWeight:600,cursor:"pointer" }}>Cancel</button>
-                <button type="submit" disabled={isLocking} style={{ flex:2,padding:"11px 0",borderRadius:12,background:isLocking?"#94a3b8":"linear-gradient(135deg,#c9a84c,#e0b850)",border:"none",color:"#051829",fontSize:14,fontWeight:700,cursor:isLocking?"not-allowed":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:7,boxShadow:isLocking?"none":"0 4px 14px rgba(201,168,76,0.35)" }}>
+                <button type="submit" disabled={isLocking} style={{ flex:1,padding:"11px 0",borderRadius:12,background:isLocking?"#94a3b8":"linear-gradient(135deg,#c9a84c,#e0b850)",border:"none",color:"#051829",fontSize:14,fontWeight:700,cursor:isLocking?"not-allowed":"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:7,boxShadow:isLocking?"none":"0 4px 14px rgba(201,168,76,0.35)" }}>
                   {isLocking ? "Locking…" : "🔒 Lock Slot"}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowLockModal(false);
+                    navigate("/create-booking", { state: { yachtId, yachtName, yacht, date: currentDay.date, startTime: selectedSlot?.start, endTime: selectedSlot?.end } });
+                  }}
+                  style={{ flex:1,padding:"11px 0",borderRadius:12,background:"linear-gradient(135deg,#0a2d4a,#0d4a6e)",border:"none",color:"#fff",fontSize:14,fontWeight:700,cursor:"pointer" }}
+                >Create Booking</button>
               </div>
             </form>
           </div>

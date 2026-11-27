@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import styles from "../styles/AdminDashboard.module.css";
-import { getBookingsAPI } from "../services/operations/bookingAPI";
+import { getBookingsAPI, getPastBookingsAPI } from "../services/operations/bookingAPI";
 import { getDemandsAPI } from "../services/operations/demandAPI";
 
 /* ── Cache helpers ── */
@@ -157,6 +157,10 @@ export default function AdminDashboard({ user }) {
   const [filterDslr, setFilterDslr]   = useState(false);
   const [search, setSearch]           = useState("");
 
+  /* "Completed" card: optional month view. null = the usual behaviour (unchanged). */
+  const [completedMonth, setCompletedMonth] = useState(null);   // "YYYY-MM" or null
+  const [monthCounts, setMonthCounts]       = useState({});     // { "YYYY-MM": number | null }
+
   const getNowIST   = () => new Date(new Date().toLocaleString("en-US", { timeZone:"Asia/Kolkata" }));
   const getTodayIST = () => { const n=getNowIST(); return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,"0")}-${String(n.getDate()).padStart(2,"0")}`; };
   const isBookingCompleted = (b) => {
@@ -228,6 +232,39 @@ export default function AdminDashboard({ user }) {
   const todayStr = getTodayIST();
   const monthStr = getTodayIST().slice(0,7);
 
+  /* ── Completed trips for a chosen month (uses the existing Reports endpoint) ── */
+  const shiftMonth = (ym, d) => {
+    const [y, m] = ym.split("-").map(Number);
+    const dt = new Date(y, m - 1 + d, 1);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+  };
+  const monthRange = (ym) => {
+    const [y, m] = ym.split("-").map(Number);
+    return [`${ym}-01`, `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`];
+  };
+  const monthLabel = (ym) =>
+    new Date(`${ym}-01T00:00:00`).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+
+  useEffect(() => {
+    if (!completedMonth || monthCounts[completedMonth] !== undefined) return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        const token = localStorage.getItem("authToken");
+        const [startDate, endDate] = monthRange(completedMonth);
+        const res = await getPastBookingsAPI(token, { startDate, endDate });
+        const n = (res?.data?.bookings || []).filter((b) => b.status !== "cancelled" && isBookingCompleted(b)).length;
+        if (!cancelled) setMonthCounts((p) => ({ ...p, [completedMonth]: n }));
+      } catch (e) {
+        console.error(e);
+        if (!cancelled) setMonthCounts((p) => ({ ...p, [completedMonth]: null }));
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [completedMonth]);
+
+  const monthBtn = { background:"rgba(99,102,241,0.10)", border:"none", color:"#4f46e5", borderRadius:6, padding:"1px 6px", fontSize:"0.62rem", fontWeight:700, cursor:"pointer", lineHeight:1.4 };
+
   const STATS = [
     { label:"Today",       value:stats.today,         accent:"#3b82f6", icon:<Ico.Calendar />, nav:`/bookings?date=${todayStr}` },
     { label:"Next 7 Days", value:stats.upcoming7Days, accent:"#f59e0b", icon:<Ico.Clock7 />,   nav:"/bookings?range=7days" },
@@ -235,7 +272,14 @@ export default function AdminDashboard({ user }) {
     { label:"New Today",   value:stats.createdToday,  accent:"#06b6d4", icon:<Ico.Star />,     nav:"/bookings?created=today" },
     { label:"Pending",     value:stats.pending,       accent:"#f97316", icon:<Ico.Pending />,  nav:"/bookings?status=pending" },
     { label:"Confirmed",   value:stats.confirmed,     accent:"#10b981", icon:<Ico.Check />,    nav:"/bookings?status=confirmed" },
-    { label:"Completed",   value:stats.completed,     accent:"#6366f1", icon:<Ico.Done />,     nav:"/bookings?status=completed" },
+    {
+      label:"Completed",
+      value: completedMonth ? (monthCounts[completedMonth] === undefined ? "…" : monthCounts[completedMonth] ?? "–") : stats.completed,
+      accent:"#6366f1", icon:<Ico.Done />,
+      nav: completedMonth
+        ? `/reports?from=${monthRange(completedMonth)[0]}&to=${monthRange(completedMonth)[1]}&status=completed`
+        : "/bookings?status=completed",
+    },
     { label:"Cancelled",   value:stats.cancelled,     accent:"#ef4444", icon:<Ico.X />,        nav:"/bookings?status=cancelled" },
   ];
 
@@ -342,6 +386,20 @@ export default function AdminDashboard({ user }) {
               <div className={styles.statCardLeft}>
                 {loaded ? <span className={styles.statValue}>{s.value}</span> : <span className={styles.skelNum} />}
                 <span className={styles.statLabel}>{s.label}</span>
+                {s.label === "Completed" && (
+                  <span onClick={(e) => e.stopPropagation()} style={{ display:"flex", alignItems:"center", gap:3, marginTop:3, fontSize:"0.62rem", fontWeight:700, color:"#6366f1" }}>
+                    {completedMonth ? (
+                      <>
+                        <button type="button" title="Previous month" style={monthBtn} onClick={() => setCompletedMonth(shiftMonth(completedMonth, -1))}>‹</button>
+                        <span>{monthLabel(completedMonth)}</span>
+                        <button type="button" title="Next month" style={{ ...monthBtn, opacity: completedMonth >= monthStr ? 0.35 : 1 }} disabled={completedMonth >= monthStr} onClick={() => setCompletedMonth(shiftMonth(completedMonth, 1))}>›</button>
+                        <button type="button" title="Back to the usual view" style={monthBtn} onClick={() => setCompletedMonth(null)}>✕</button>
+                      </>
+                    ) : (
+                      <button type="button" title="See completed trips month-wise" style={monthBtn} onClick={() => setCompletedMonth(monthStr)}>📅 Month</button>
+                    )}
+                  </span>
+                )}
               </div>
               <div className={styles.statIcon}>{s.icon}</div>
             </div>
@@ -368,6 +426,7 @@ export default function AdminDashboard({ user }) {
             <input type="checkbox" checked={filterDslr} onChange={(e)=>setFilterDslr(e.target.checked)} style={{ accentColor:"#0a2d4a" }} />
             DSLR
           </label>
+          {/* Search bar hidden (commented out on request)
           <input
             type="text"
             value={search}
@@ -375,6 +434,7 @@ export default function AdminDashboard({ user }) {
             placeholder="Search name, phone, yacht, time, service…"
             style={{ flex:"1 1 220px", maxWidth:360, fontSize:"0.78rem", padding:"6px 12px", borderRadius:99, border:"1px solid #e2e8f0", outline:"none" }}
           />
+          */}
           {(filterDrone || filterDslr || search) && (
             <button
               onClick={()=>{ setFilterDrone(false); setFilterDslr(false); setSearch(""); }}
@@ -408,7 +468,7 @@ export default function AdminDashboard({ user }) {
               return (
                 <div
                   key={b._id}
-                  onClick={() => navigate(`/bookings?date=${todayStr}`)}
+                  onClick={() => navigate("/bookings", { state: { bookingId: b._id } })}
                   style={todayCardStyle(statusColor)}
                   onMouseEnter={e => e.currentTarget.style.boxShadow="0 4px 12px rgba(15,23,42,0.10)"}
                   onMouseLeave={e => e.currentTarget.style.boxShadow="none"}

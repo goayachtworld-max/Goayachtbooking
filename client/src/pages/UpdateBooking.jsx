@@ -9,6 +9,7 @@ import { updateCustomerAPI } from "../services/operations/customerAPI";
 import { getAllYachtsAPI } from "../services/operations/yautAPI";
 
 import styles from "../styles/UpdateBooking.module.css";
+import YachtSelect from "../components/YachtSelect";
 
 /* ─────────────────────────────────────────────────────────────
    MAIN COMPONENT
@@ -655,11 +656,8 @@ function UpdateBooking() {
                 <div className={styles.fieldGroup}>
                   <label className={styles.label}>Yacht</label>
                   {isAdmin ? (
-                    <select className={styles.select} name="yachtId" value={bookingData.yachtId}
-                      onChange={(e) => setBookingData((p) => ({ ...p, yachtId: e.target.value, startTime: "", endTime: "" }))}>
-                      <option value="" disabled>-- Select Yacht --</option>
-                      {yachts.map((y) => <option key={y._id} value={y._id}>{y.name}</option>)}
-                    </select>
+                    <YachtSelect className={styles.select} name="yachtId" yachts={yachts} value={bookingData.yachtId} placeholder="-- Select Yacht --"
+                      onChange={(e) => setBookingData((p) => ({ ...p, yachtId: e.target.value, startTime: "", endTime: "" }))} />
                   ) : (
                     <input className={styles.input} value={booking?.yachtId?.name} disabled />
                   )}
