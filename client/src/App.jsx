@@ -35,6 +35,7 @@ const Reports           = lazy(() => import("./pages/Reports"));
 const WhatsAppSettings  = lazy(() => import("./pages/WhatsAppSettings"));
 const ForgotPassword    = lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword     = lazy(() => import("./pages/ResetPassword"));
+const Leads             = lazy(() => import("./pages/Leads"));
 
 const PageLoader = () => (
   <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "60vh" }}>
@@ -262,6 +263,12 @@ function App() {
             <Route path="/whatsapp" element={
               <ProtectedRoute user={user}>
                 {role === "admin" || role === "backdesk" ? <WhatsAppSettings user={user} /> : <NotFound />}
+              </ProtectedRoute>
+            } />
+
+            <Route path="/leads" element={
+              <ProtectedRoute user={user}>
+                {["admin", "backdesk"].includes(role) ? <Leads /> : <NotFound />}
               </ProtectedRoute>
             } />
 

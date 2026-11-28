@@ -190,6 +190,7 @@ function Navbar({ user, onLogout }) {
     ["/register-company",    "Register Company"],
     ["/notifications",       "Notifications"],
     ["/reports",             "Reports"],
+    ["/leads",               "Leads"],
   ];
   const pageTitle = (() => {
     const path = location.pathname;
@@ -242,6 +243,17 @@ function Navbar({ user, onLogout }) {
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="currentColor" viewBox="0 0 16 16">
           <path d="M0 0h1v15h15v1H0V0zm14.817 3.113a.5.5 0 0 1 .07.704l-4.5 5.5a.5.5 0 0 1-.74.037L7.06 6.767l-3.656 5.027a.5.5 0 0 1-.808-.588l4-5.5a.5.5 0 0 1 .758-.06l2.609 2.61 4.15-5.073a.5.5 0 0 1 .704-.07z"/>
+        </svg>
+      ),
+      show: user?.type === "admin" || user?.type === "backdesk",
+    },
+    {
+      label: "Leads",
+      to: "/leads",
+      path: "/leads",
+      icon: (
+        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="currentColor" viewBox="0 0 16 16">
+          <path d="M1.5 1.5A.5.5 0 0 1 2 1h12a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-.128.334L10 8.692V13.5a.5.5 0 0 1-.342.474l-3 1A.5.5 0 0 1 6 14.5V8.692L1.628 3.834A.5.5 0 0 1 1.5 3.5v-2z"/>
         </svg>
       ),
       show: user?.type === "admin" || user?.type === "backdesk",

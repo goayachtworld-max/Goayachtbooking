@@ -1,0 +1,747 @@
+import mongoose from "mongoose";
+import { LeadModel } from "../models/lead.model.js";
+import { BookingModel } from "../models/booking.model.js";
+import { YachtModel } from "../models/yacht.model.js";
+import { CompanyModel } from "../models/company.model.js";
+import {
+  OPEN_STATUSES,
+  ALL_STATUSES,
+  STALE_AFTER_HOURS,
+  YMD_RE,
+  deriveRange,
+  endOfTodayIST,
+  startOfTodayIST,
+  escapeRegex,
+  normalisePhone,
+  parseFollowUp,
+  todayIST,
+} from "../utils/leadHelpers.js";
+
+/* ──────────────────────────────────────────────────────────────
+   ACCESS MODEL (important)
+   A lead belongs to the employee who created it. Every query below
+   is filtered by BOTH the logged-in user's id AND the user's own
+   companies. Nothing the browser sends can widen that filter.
+   Another person's lead behaves exactly like a lead that does not
+   exist (404), so nobody can probe for ids.
+   ────────────────────────────────────────────────────────────── */
+
+const MAX_ACTIVITIES = 500;
+const MAX_QUOTATIONS = 50;
+
+const LOST_LABELS = {
+  price_too_high: "Price too high",
+  date_unavailable: "Date unavailable",
+  chose_competitor: "Chose a competitor",
+  no_response: "No response",
+  plan_cancelled: "Plan cancelled",
+  other: "Other",
+};
+
+const httpError = (status, message) => {
+  const err = new Error(message);
+  err.status = status;
+  return err;
+};
+
+const toOid = (id) => new mongoose.Types.ObjectId(id);
+
+const userCompanyIds = (req) =>
+  (req.user.company || []).filter((id) => mongoose.isValidObjectId(id)).map(toOid);
+
+/** Base filter: only my leads, only my companies, never deleted. */
+const ownScope = (req, extra = {}) => ({
+  createdBy: toOid(req.user.id),
+  company: { $in: userCompanyIds(req) },
+  isDeleted: { $ne: true },
+  ...extra,
+});
+
+const findOwnLead = async (req, id) => {
+  if (!mongoose.isValidObjectId(id)) return null;
+  return LeadModel.findOne(ownScope(req, { _id: toOid(id) }));
+};
+
+// Query-string values can arrive as arrays (?a=1&a=2); only accept plain strings
+const qStr = (v) => (typeof v === "string" ? v : "");
+
+const notFound = (res) =>
+  res.status(404).json({ success: false, message: "Lead not found" });
+
+const isOpen = (lead) => OPEN_STATUSES.includes(lead.status);
+
+const money = (n) => `₹${Number(n).toLocaleString("en-IN")}`;
+
+/** Plain object + computed flags the screens need. */
+const decorate = (doc) => {
+  const l = typeof doc.toObject === "function" ? doc.toObject() : { ...doc };
+  const open = OPEN_STATUSES.includes(l.status);
+  const now = Date.now();
+  const lastTouch = new Date(l.lastContactedAt || l.createdAt).getTime();
+  const fu = l.nextFollowUpAt ? new Date(l.nextFollowUpAt).getTime() : null;
+  const todayStart = startOfTodayIST(now).getTime();
+  const todayEnd = endOfTodayIST(now).getTime();
+  l.isStale = open && now - lastTouch > STALE_AFTER_HOURS * 3600 * 1000;
+  l.isOverdue = open && fu !== null && fu < todayStart;
+  l.isDueToday = open && fu !== null && fu >= todayStart && fu <= todayEnd;
+  return l;
+};
+
+const pushActivity = (lead, type, text) => {
+  lead.activities.push({ type, text, at: new Date() });
+};
+
+const markContacted = (lead, when = new Date()) => {
+  if (!lead.firstContactedAt) lead.firstContactedAt = when;
+  lead.lastContactedAt = when;
+};
+
+/** Yacht must exist in the lead's company. Returns its name, or throws 400. */
+const resolveYachtName = async (yachtId, company) => {
+  const yacht = await YachtModel.findOne({ _id: yachtId, company }).select("name").lean();
+  if (!yacht) throw httpError(400, "That yacht does not belong to this company");
+  return yacht.name;
+};
+
+/* ───────────────────────── meta (dropdown data) ───────────────────────── */
+
+// The caller's own companies and active yachts, for the lead form dropdowns.
+export const getMeta = async (req, res) => {
+  const ids = userCompanyIds(req);
+  const [companies, yachts] = await Promise.all([
+    CompanyModel.find({ _id: { $in: ids } }).select("name").sort({ name: 1 }).lean(),
+    YachtModel.find({ company: { $in: ids }, status: { $ne: "inactive" } })
+      .select("name company capacity")
+      .sort({ name: 1 })
+      .lean(),
+  ]);
+  res.json({ success: true, companies, yachts });
+};
+
+/* ───────────────────────── create ───────────────────────── */
+
+export const createLead = async (req, res) => {
+  const b = req.body;
+  const companies = req.user.company || [];
+
+  // Company: auto when the user has exactly one, required when several
+  let company;
+  if (b.company) {
+    const wanted = String(b.company).toLowerCase();
+    if (!companies.includes(wanted)) {
+      throw httpError(403, "You do not belong to that company");
+    }
+    company = wanted;
+  } else if (companies.length === 1) {
+    company = companies[0];
+  } else if (companies.length === 0) {
+    throw httpError(400, "Your account is not linked to any company");
+  } else {
+    throw httpError(400, "Please choose a company for this lead");
+  }
+
+  const flexible = b.flexible === true;
+  const lead = new LeadModel({
+    company,
+    createdBy: req.user.id,
+    customerName: b.customerName,
+    phone: b.phone,
+    altPhone: b.altPhone || undefined,
+    email: b.email || undefined,
+    pax: b.pax,
+    occasion: b.occasion || "Other",
+    occasionOther: b.occasion === "Other" ? b.occasionOther || "" : "",
+    packageInterest: b.packageInterest || "",
+    requirements: b.requirements || "",
+    preferredDate: b.preferredDate,
+    flexible,
+    flexibleDays: flexible ? b.flexibleDays || 0 : 0,
+    timePreference: b.timePreference || "",
+    durationHours: typeof b.durationHours === "number" ? b.durationHours : undefined,
+    budgetMin: typeof b.budgetMin === "number" ? b.budgetMin : undefined,
+    budgetMax: typeof b.budgetMax === "number" ? b.budgetMax : undefined,
+    source: b.source || "Other",
+    status: "new",
+  });
+
+  if (b.yachtPreference) {
+    lead.yachtPreference = b.yachtPreference;
+    lead.yachtPreferenceName = await resolveYachtName(b.yachtPreference, company);
+  }
+  if (b.nextFollowUpAt) lead.nextFollowUpAt = parseFollowUp(b.nextFollowUpAt);
+
+  pushActivity(lead, "system", "Lead created");
+  await lead.save();
+
+  console.log(`[leads] created ${lead._id} by ${req.user.id}`);
+  res.status(201).json({ success: true, lead: decorate(lead) });
+};
+
+/* ───────────────────────── duplicate check ───────────────────────── */
+
+// Looks ONLY at the caller's own open leads, so it can never reveal anyone else's.
+export const checkDuplicate = async (req, res) => {
+  const phone = normalisePhone(req.query.phone);
+  if (!phone) return res.json({ success: true, matches: [] });
+
+  const filter = ownScope(req, { phone, status: { $in: OPEN_STATUSES } });
+  if (req.query.excludeId && mongoose.isValidObjectId(req.query.excludeId)) {
+    filter._id = { $ne: toOid(req.query.excludeId) };
+  }
+  const matches = await LeadModel.find(filter)
+    .select("customerName status preferredDate createdAt")
+    .sort({ createdAt: -1 })
+    .limit(5)
+    .lean();
+
+  res.json({ success: true, matches });
+};
+
+/* ───────────────────────── list ───────────────────────── */
+
+const cleanPositiveInt = (v, fallback, max) => {
+  const n = parseInt(v, 10);
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.min(n, max);
+};
+
+const istDayStart = (ymd) => new Date(`${ymd}T00:00:00.000+05:30`);
+const istDayEnd = (ymd) => new Date(`${ymd}T23:59:59.999+05:30`);
+
+export const listLeads = async (req, res) => {
+  const q = req.query;
+  const page = cleanPositiveInt(q.page, 1, 100000);
+  const limit = cleanPositiveInt(q.limit, 20, 100);
+
+  // company filter: honoured only for the user's own companies
+  const extra = {};
+  const companyQ = qStr(q.company);
+  if (companyQ && mongoose.isValidObjectId(companyQ) && userCompanyIds(req).some((c) => c.equals(companyQ))) {
+    extra.company = toOid(companyQ);
+  }
+  const base = ownScope(req, extra);
+
+  const filter = { ...base };
+
+  if (q.status) {
+    const wanted = String(q.status).split(",").map((s) => s.trim()).filter((s) => ALL_STATUSES.includes(s));
+    if (wanted.length) filter.status = { $in: wanted };
+  }
+  if (q.source) filter.source = String(q.source);
+
+  if (qStr(q.q).trim()) {
+    const raw = qStr(q.q).trim().slice(0, 60);
+    const digits = raw.replace(/\D/g, "");
+    const or = [{ customerName: { $regex: escapeRegex(raw), $options: "i" } }];
+    if (digits.length >= 3) or.push({ phone: { $regex: escapeRegex(digits) } });
+    filter.$or = or;
+  }
+
+  if (YMD_RE.test(q.createdFrom || "") || YMD_RE.test(q.createdTo || "")) {
+    filter.createdAt = {};
+    if (YMD_RE.test(q.createdFrom || "")) filter.createdAt.$gte = istDayStart(q.createdFrom);
+    if (YMD_RE.test(q.createdTo || "")) filter.createdAt.$lte = istDayEnd(q.createdTo);
+  }
+  // "event date": the lead's possible date range overlaps the window
+  if (YMD_RE.test(q.eventFrom || "")) filter.dateTo = { $gte: q.eventFrom };
+  if (YMD_RE.test(q.eventTo || "")) filter.dateFrom = { $lte: q.eventTo };
+
+  const endToday = endOfTodayIST();
+  if (q.followUpDue === "true") {
+    filter.status = { $in: OPEN_STATUSES };
+    filter.nextFollowUpAt = { $ne: null, $lte: endToday };
+  }
+  if (q.stale === "true") {
+    const cutoff = new Date(Date.now() - STALE_AFTER_HOURS * 3600 * 1000);
+    filter.status = { $in: OPEN_STATUSES };
+    filter.$expr = { $lt: [{ $ifNull: ["$lastContactedAt", "$createdAt"] }, cutoff] };
+  }
+
+  let sort = { createdAt: -1 };
+  if (q.sort === "oldest") sort = { createdAt: 1 };
+  else if (q.sort === "event") sort = { preferredDate: 1, createdAt: -1 };
+  else if (q.followUpDue === "true") sort = { nextFollowUpAt: 1 };
+
+  const [leads, total, statusRows, dueCount, overdueCount] = await Promise.all([
+    LeadModel.find(filter)
+      .select("-activities")
+      .sort(sort)
+      .skip((page - 1) * limit)
+      .limit(limit),
+    LeadModel.countDocuments(filter),
+    LeadModel.aggregate([{ $match: base }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
+    LeadModel.countDocuments({
+      ...base,
+      status: { $in: OPEN_STATUSES },
+      nextFollowUpAt: { $ne: null, $lte: endToday },
+    }),
+    LeadModel.countDocuments({
+      ...base,
+      status: { $in: OPEN_STATUSES },
+      nextFollowUpAt: { $ne: null, $lt: startOfTodayIST() },
+    }),
+  ]);
+
+  const counts = { all: 0 };
+  ALL_STATUSES.forEach((s) => (counts[s] = 0));
+  statusRows.forEach((r) => {
+    counts[r._id] = r.n;
+    counts.all += r.n;
+  });
+
+  res.json({
+    success: true,
+    leads: leads.map(decorate),
+    total,
+    page,
+    pages: Math.max(1, Math.ceil(total / limit)),
+    counts,
+    dueCount,
+    overdueCount,
+  });
+};
+
+/* ───────────────────────── detail ───────────────────────── */
+
+export const getLead = async (req, res) => {
+  const lead = await findOwnLead(req, req.params.id);
+  if (!lead) return notFound(res);
+  res.json({ success: true, lead: decorate(lead) });
+};
+
+/* ───────────────────────── edit ───────────────────────── */
+
+const TEXT_KEYS = ["customerName", "packageInterest", "requirements", "occasionOther"];
+
+export const updateLead = async (req, res) => {
+  const lead = await findOwnLead(req, req.params.id);
+  if (!lead) return notFound(res);
+  if (!isOpen(lead)) {
+    throw httpError(
+      409,
+      lead.status === "lost"
+        ? "Reopen this lead before editing it"
+        : "This lead is closed and can no longer be edited"
+    );
+  }
+
+  const b = req.body;
+  const has = (k) => Object.prototype.hasOwnProperty.call(b, k) && b[k] !== undefined;
+  const beforeDate = lead.preferredDate;
+
+  TEXT_KEYS.forEach((k) => has(k) && lead.set(k, b[k]));
+  if (has("phone")) lead.phone = b.phone;
+  if (has("altPhone")) lead.altPhone = b.altPhone || undefined;
+  if (has("email")) lead.email = b.email || undefined;
+  if (has("pax")) lead.pax = b.pax;
+  if (has("occasion")) {
+    lead.occasion = b.occasion;
+    if (b.occasion !== "Other") lead.occasionOther = "";
+  }
+  if (has("preferredDate")) lead.preferredDate = b.preferredDate;
+  if (has("flexible")) lead.flexible = b.flexible;
+  if (has("flexibleDays")) lead.flexibleDays = b.flexibleDays || 0;
+  if (!lead.flexible) lead.flexibleDays = 0;
+  if (has("timePreference")) lead.timePreference = b.timePreference;
+  if (has("durationHours")) lead.durationHours = b.durationHours ?? undefined;
+  if (has("budgetMin")) lead.budgetMin = b.budgetMin ?? undefined;
+  if (has("budgetMax")) lead.budgetMax = b.budgetMax ?? undefined;
+  if (has("source")) lead.source = b.source;
+
+  if (has("yachtPreference")) {
+    if (b.yachtPreference) {
+      lead.yachtPreference = b.yachtPreference;
+      lead.yachtPreferenceName = await resolveYachtName(b.yachtPreference, lead.company);
+    } else {
+      lead.yachtPreference = null;
+      lead.yachtPreferenceName = "";
+    }
+  }
+
+  if (has("nextFollowUpAt")) {
+    lead.nextFollowUpAt = b.nextFollowUpAt ? parseFollowUp(b.nextFollowUpAt) : null;
+    lead.lastReminderOn = undefined; // a new date should be reminded again
+  }
+
+  // Checks that need the merged result
+  if (typeof lead.budgetMin === "number" && typeof lead.budgetMax === "number" && lead.budgetMin > lead.budgetMax) {
+    throw httpError(400, "Maximum budget must be at least the minimum budget");
+  }
+  if (lead.occasion === "Other" && !(lead.occasionOther && lead.occasionOther.trim())) {
+    throw httpError(400, "Please describe the occasion when you choose “Other”");
+  }
+  if (lead.preferredDate !== beforeDate) {
+    const { dateTo } = deriveRange(lead.preferredDate, lead.flexible, lead.flexibleDays);
+    if (dateTo < todayIST()) {
+      throw httpError(400, "The preferred date (and flexible range) is already in the past");
+    }
+  }
+
+  await lead.save();
+  res.json({ success: true, lead: decorate(lead) });
+};
+
+/* ───────────────────────── status ───────────────────────── */
+
+export const updateLeadStatus = async (req, res) => {
+  const lead = await findOwnLead(req, req.params.id);
+  if (!lead) return notFound(res);
+
+  const { status, lostReason, note } = req.body;
+  const from = lead.status;
+
+  if (status === "contacted") {
+    if (from === "lost") {
+      // Reopen
+      lead.status = "contacted";
+      lead.lostReason = undefined;
+      lead.closedAt = null;
+      pushActivity(lead, "status", "Reopened (was marked lost)");
+    } else if (from === "new") {
+      lead.status = "contacted";
+      markContacted(lead);
+      pushActivity(lead, "status", "Marked as contacted");
+    } else if (isOpen(lead)) {
+      throw httpError(409, "This lead is already in progress");
+    } else {
+      throw httpError(409, "This lead is closed. You can only add notes.");
+    }
+  } else if (status === "lost" || status === "completed") {
+    if (!isOpen(lead)) {
+      throw httpError(
+        409,
+        from === "lost" ? "This lead is already marked lost" : "This lead is closed. You can only add notes."
+      );
+    }
+    lead.status = status;
+    lead.closedAt = new Date();
+    lead.nextFollowUpAt = null;
+    if (status === "lost") {
+      lead.lostReason = { code: lostReason.code, note: lostReason.note || undefined };
+      const label = LOST_LABELS[lostReason.code] || lostReason.code;
+      pushActivity(lead, "status", `Marked lost: ${label}${lostReason.note ? ` — ${lostReason.note}` : ""}`);
+    } else {
+      pushActivity(lead, "status", `Completed: ${note}`);
+    }
+  }
+
+  await lead.save();
+  res.json({ success: true, lead: decorate(lead) });
+};
+
+/* ───────────────────────── quotations ───────────────────────── */
+
+export const addQuotation = async (req, res) => {
+  const lead = await findOwnLead(req, req.params.id);
+  if (!lead) return notFound(res);
+  if (!isOpen(lead)) {
+    throw httpError(
+      409,
+      lead.status === "lost" ? "Reopen this lead before sending a quotation" : "This lead is closed"
+    );
+  }
+  if (lead.quotations.length >= MAX_QUOTATIONS) {
+    throw httpError(400, `A lead can hold at most ${MAX_QUOTATIONS} quotations`);
+  }
+
+  const b = req.body;
+  let yachtName = b.yachtName || "";
+  if (b.yachtId) yachtName = await resolveYachtName(b.yachtId, lead.company);
+
+  lead.quotations.push({
+    amount: b.amount,
+    tokenAmount: typeof b.tokenAmount === "number" ? b.tokenAmount : 0,
+    yachtId: b.yachtId || null,
+    yachtName,
+    validUntil: b.validUntil || undefined,
+    sentVia: b.sentVia || "WhatsApp",
+    note: b.note || "",
+    sentAt: new Date(),
+  });
+
+  lead.status = "quotation_sent";
+  markContacted(lead);
+
+  // No follow-up planned yet? Suggest one in 2 days so the quote does not go cold.
+  let followUpText = "";
+  if (!lead.nextFollowUpAt) {
+    const d = new Date(Date.now() + 5.5 * 3600 * 1000 + 2 * 86400 * 1000).toISOString().slice(0, 10);
+    lead.nextFollowUpAt = parseFollowUp(d);
+    followUpText = " Follow-up set for 2 days from now.";
+  }
+
+  const version = lead.quotations.length;
+  pushActivity(
+    lead,
+    "quotation",
+    `Quotation #${version} sent: ${money(b.amount)}` +
+      (b.tokenAmount ? ` (token ${money(b.tokenAmount)})` : "") +
+      ` via ${b.sentVia || "WhatsApp"}.${followUpText}`
+  );
+
+  await lead.save();
+  res.status(201).json({ success: true, lead: decorate(lead) });
+};
+
+/* ───────────────────────── activities ───────────────────────── */
+
+export const addActivity = async (req, res) => {
+  const lead = await findOwnLead(req, req.params.id);
+  if (!lead) return notFound(res);
+
+  const { type, text, nextFollowUpAt } = req.body;
+  const open = isOpen(lead);
+
+  // Closed leads accept notes only
+  if (!open && type !== "note") {
+    throw httpError(409, "This lead is closed. You can only add notes.");
+  }
+  if (lead.activities.length >= MAX_ACTIVITIES) {
+    throw httpError(400, "This lead has reached its limit of timeline entries");
+  }
+
+  const defaultText = {
+    followup: "Follow-up sent",
+    whatsapp: "WhatsApp follow-up sent",
+  };
+  pushActivity(lead, type, text && text.trim() ? text : defaultText[type] || "");
+
+  if (open && type !== "note") {
+    markContacted(lead);
+    if (type === "followup" || type === "whatsapp") lead.followUpCount += 1;
+    if (lead.status === "new") lead.status = "contacted";
+  }
+
+  if (open) {
+    if (nextFollowUpAt !== undefined) {
+      lead.nextFollowUpAt = nextFollowUpAt ? parseFollowUp(nextFollowUpAt) : null;
+      lead.lastReminderOn = undefined;
+    } else if (type !== "note" && lead.nextFollowUpAt && lead.nextFollowUpAt <= endOfTodayIST()) {
+      // The follow-up that was due has now been done: take it off the due list.
+      lead.nextFollowUpAt = null;
+    }
+  }
+
+  await lead.save();
+  res.status(201).json({ success: true, lead: decorate(lead) });
+};
+
+/* ───────────────────────── convert ───────────────────────── */
+
+export const convertLead = async (req, res) => {
+  const lead = await findOwnLead(req, req.params.id);
+  if (!lead) return notFound(res);
+
+  const { bookingId } = req.body;
+
+  // Safe to repeat: same booking again returns the already-converted lead
+  if (lead.status === "converted") {
+    if (String(lead.convertedBookingId) === String(bookingId)) {
+      return res.json({ success: true, lead: decorate(lead), alreadyConverted: true });
+    }
+    throw httpError(409, "This lead is already linked to a different booking");
+  }
+  if (!isOpen(lead)) {
+    throw httpError(
+      409,
+      lead.status === "lost" ? "Reopen this lead before converting it" : "This lead is closed"
+    );
+  }
+
+  const booking = await BookingModel.findOne({ _id: bookingId, company: lead.company }).select(
+    "customerId company employeeId createdBy"
+  );
+  if (!booking) throw httpError(404, "Booking not found for this company");
+
+  // Booking must be one this user created (createdBy is only filled for "on behalf" bookings)
+  const bookingOwner = String(booking.createdBy || booking.employeeId);
+  if (bookingOwner !== String(req.user.id)) {
+    throw httpError(403, "You can only link a booking that you created");
+  }
+
+  const taken = await LeadModel.exists({ convertedBookingId: booking._id, _id: { $ne: lead._id } });
+  if (taken) throw httpError(409, "This booking is already linked to another lead");
+
+  const now = new Date();
+  // Conditional update so two simultaneous requests cannot both convert the lead
+  const updated = await LeadModel.findOneAndUpdate(
+    {
+      _id: lead._id,
+      createdBy: lead.createdBy,
+      status: { $in: OPEN_STATUSES },
+      convertedBookingId: null,
+    },
+    {
+      $set: {
+        status: "converted",
+        convertedBookingId: booking._id,
+        convertedAt: now,
+        closedAt: now,
+        customerId: booking.customerId,
+        nextFollowUpAt: null,
+        lastContactedAt: now,
+        ...(lead.firstContactedAt ? {} : { firstContactedAt: now }),
+      },
+      $push: { activities: { type: "status", text: "Converted to a booking", at: now } },
+    },
+    { new: true }
+  );
+  if (!updated) throw httpError(409, "This lead was just updated. Please refresh and try again.");
+
+  res.json({ success: true, lead: decorate(updated) });
+};
+
+/* ───────────────────────── delete (soft) ───────────────────────── */
+
+export const deleteLead = async (req, res) => {
+  const lead = await findOwnLead(req, req.params.id);
+  if (!lead) return notFound(res);
+  if (lead.status === "converted") {
+    throw httpError(409, "Converted leads cannot be deleted");
+  }
+  lead.isDeleted = true;
+  lead.deletedAt = new Date();
+  lead.nextFollowUpAt = null;
+  await lead.save();
+  console.log(`[leads] deleted ${lead._id} by ${req.user.id}`);
+  res.json({ success: true, message: "Lead deleted" });
+};
+
+/* ───────────────────────── summary / reports ───────────────────────── */
+
+export const getSummary = async (req, res) => {
+  const q = req.query;
+  const extra = {};
+  const companyQ = qStr(q.company);
+  if (companyQ && mongoose.isValidObjectId(companyQ) && userCompanyIds(req).some((c) => c.equals(companyQ))) {
+    extra.company = toOid(companyQ);
+  }
+  const match = ownScope(req, extra);
+
+  if (YMD_RE.test(q.from || "") || YMD_RE.test(q.to || "")) {
+    match.createdAt = {};
+    if (YMD_RE.test(q.from || "")) match.createdAt.$gte = istDayStart(q.from);
+    if (YMD_RE.test(q.to || "")) match.createdAt.$lte = istDayEnd(q.to);
+  }
+
+  const now = new Date();
+  const startToday = startOfTodayIST();
+  const endToday = endOfTodayIST();
+  const staleCutoff = new Date(now.getTime() - STALE_AFTER_HOURS * 3600 * 1000);
+  const open = { status: { $in: OPEN_STATUSES } };
+
+  const [r] = await LeadModel.aggregate([
+    { $match: match },
+    {
+      $facet: {
+        byStatus: [{ $group: { _id: "$status", n: { $sum: 1 } } }],
+        lost: [
+          { $match: { status: "lost" } },
+          { $group: { _id: { $ifNull: ["$lostReason.code", "other"] }, n: { $sum: 1 } } },
+          { $sort: { n: -1 } },
+        ],
+        bySource: [
+          {
+            $group: {
+              _id: "$source",
+              total: { $sum: 1 },
+              converted: { $sum: { $cond: [{ $eq: ["$status", "converted"] }, 1, 0] } },
+            },
+          },
+          { $sort: { total: -1 } },
+        ],
+        response: [
+          { $match: { firstContactedAt: { $ne: null } } },
+          {
+            $group: {
+              _id: null,
+              avgHours: { $avg: { $divide: [{ $subtract: ["$firstContactedAt", "$createdAt"] }, 3600000] } },
+              n: { $sum: 1 },
+            },
+          },
+        ],
+        aging: [
+          { $match: open },
+          {
+            $project: {
+              days: { $floor: { $divide: [{ $subtract: [now, "$createdAt"] }, 86400000] } },
+            },
+          },
+          {
+            $group: {
+              _id: {
+                $switch: {
+                  branches: [
+                    { case: { $lte: ["$days", 2] }, then: "0-2 days" },
+                    { case: { $lte: ["$days", 7] }, then: "3-7 days" },
+                    { case: { $lte: ["$days", 14] }, then: "8-14 days" },
+                  ],
+                  default: "15+ days",
+                },
+              },
+              n: { $sum: 1 },
+            },
+          },
+        ],
+        pipeline: [
+          { $match: { status: "quotation_sent" } },
+          {
+            $group: {
+              _id: null,
+              value: { $sum: { $ifNull: [{ $arrayElemAt: ["$quotations.amount", -1] }, 0] } },
+              n: { $sum: 1 },
+            },
+          },
+        ],
+        due: [{ $match: { ...open, nextFollowUpAt: { $ne: null, $lte: endToday } } }, { $count: "n" }],
+        overdue: [{ $match: { ...open, nextFollowUpAt: { $ne: null, $lt: startToday } } }, { $count: "n" }],
+        stale: [
+          {
+            $match: {
+              ...open,
+              $expr: { $lt: [{ $ifNull: ["$lastContactedAt", "$createdAt"] }, staleCutoff] },
+            },
+          },
+          { $count: "n" },
+        ],
+      },
+    },
+  ]);
+
+  const statusCounts = { total: 0 };
+  ALL_STATUSES.forEach((s) => (statusCounts[s] = 0));
+  (r.byStatus || []).forEach((x) => {
+    statusCounts[x._id] = x.n;
+    statusCounts.total += x.n;
+  });
+
+  const converted = statusCounts.converted;
+  const lostN = statusCounts.lost;
+  const pct = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 10 : 0);
+
+  const agingOrder = ["0-2 days", "3-7 days", "8-14 days", "15+ days"];
+  const agingMap = Object.fromEntries((r.aging || []).map((x) => [x._id, x.n]));
+
+  res.json({
+    success: true,
+    summary: {
+      statusCounts,
+      conversionRate: pct(converted, statusCounts.total), // converted / all leads
+      winRate: pct(converted, converted + lostN), //          converted / (converted + lost)
+      lostReasons: (r.lost || []).map((x) => ({ code: x._id, label: LOST_LABELS[x._id] || x._id, count: x.n })),
+      bySource: (r.bySource || []).map((x) => ({
+        source: x._id,
+        total: x.total,
+        converted: x.converted,
+        rate: pct(x.converted, x.total),
+      })),
+      avgFirstResponseHours: r.response?.[0] ? Math.round(r.response[0].avgHours * 10) / 10 : null,
+      openAging: agingOrder.map((label) => ({ label, count: agingMap[label] || 0 })),
+      openPipelineValue: r.pipeline?.[0]?.value || 0,
+      openQuotedLeads: r.pipeline?.[0]?.n || 0,
+      dueCount: r.due?.[0]?.n || 0,
+      overdueCount: r.overdue?.[0]?.n || 0,
+      staleCount: r.stale?.[0]?.n || 0,
+    },
+  });
+};

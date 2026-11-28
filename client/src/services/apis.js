@@ -95,3 +95,12 @@ export const whatsapp = {
   DISCONNECT_API: `${BASE_URL}/whatsapp/disconnect`,
   TEST_API: `${BASE_URL}/whatsapp/test`,
 };
+
+// ── Leads / inquiries (admin + backdesk, own leads only) ─────────────────────
+export const lead = {
+  BASE_API: `${BASE_URL}/leads`,
+  META_API: `${BASE_URL}/leads/meta`,
+  SUMMARY_API: `${BASE_URL}/leads/summary`,
+  CHECK_DUPLICATE_API: `${BASE_URL}/leads/check-duplicate`,
+  BY_ID_API: (id) => `${BASE_URL}/leads/${id}`,
+};

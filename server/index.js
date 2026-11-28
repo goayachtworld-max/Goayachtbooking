@@ -23,6 +23,7 @@ import customerAuthRouter   from "./routes/customer.auth.routes.js";
 import publicBookingRouter  from "./routes/public.booking.routes.js";
 import demandRouter         from "./routes/demand.routes.js";
 import whatsappRouter       from "./routes/whatsapp.routes.js";
+import leadRouter           from "./routes/lead.routes.js";
 
 dotenv.config();
 
@@ -61,6 +62,10 @@ app.use("/api/public",         publicBookingRouter);
 app.use("/api/demands",        demandRouter);          // Demand / inquiry capture
 app.use("/api/whatsapp",       whatsappRouter);        // Company / agent WhatsApp setup
 
+// Leads / inquiries (admin + backdesk, owner-only). Set LEADS_ENABLED=false in .env to switch off.
+const LEADS_ENABLED = process.env.LEADS_ENABLED !== "false";
+if (LEADS_ENABLED) app.use("/api/leads", leadRouter);
+
 app.use(globalErrorHandler);
 
 /* ────────────────────────── SERVER ─────────────────────── */
@@ -77,5 +82,12 @@ connectDB().then(() => {
     // In production the session is restored from .wa-session automatically.
     // In development OTPs are just printed to the console (no WA needed).
     initWhatsApp();
+
+    // Daily lead follow-up reminders (09:00 IST)
+    if (LEADS_ENABLED) {
+      import("./cron/leadFollowup.js").catch((err) =>
+        console.error("❌ Could not start lead follow-up job:", err.message)
+      );
+    }
   });
 });

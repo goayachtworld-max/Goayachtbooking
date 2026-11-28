@@ -174,6 +174,8 @@ function typeInfo(n) {
         (n.type === "booking_created" && title.includes("CONFIRM"))
     )
         return { color: "#16a34a", bg: "#f0fdf4", label: "Confirmed", icon: Icons.confirmed };
+    if (n.type === "lead_followup_due")
+        return { color: "#7c3aed", bg: "#f3ebff", label: "Lead follow-up", icon: Icons.info };
     if (n.type === "slot_locked")
         return { color: "#d97706", bg: "#fffbeb", label: "Slot Blocked", icon: Icons.slotBlocked };
     if (n.type === "booking_created" || title.includes("PENDING"))
@@ -261,6 +263,11 @@ export default function NotificationsPage() {
             if (yachtId) params.set("yachtId", yachtId);
             if (date) { params.set("fromDate", date); params.set("toDate", date); }
             navigate(`/grid-availability?${params.toString()}`);
+            return;
+        }
+
+        if (n.type === "lead_followup_due") {
+            navigate("/leads?due=1");
             return;
         }
 

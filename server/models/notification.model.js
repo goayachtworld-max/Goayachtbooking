@@ -15,6 +15,7 @@ const notificationSchema = new mongoose.Schema({
       "booking_created",
       "booking_status_updated",
       "payment_received",
+      "lead_followup_due",
     ],
   },
   bookingId: {
@@ -24,6 +25,10 @@ const notificationSchema = new mongoose.Schema({
   lockedId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: "Availability",
+  },
+  leadId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Lead",
   },
   recipients: [{
     type: mongoose.Schema.Types.ObjectId,

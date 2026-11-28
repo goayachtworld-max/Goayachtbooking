@@ -13,6 +13,7 @@ import { toast } from "react-hot-toast";
 import { createTransactionAndUpdateBooking } from "../services/operations/transactionAPI";
 import { getEmployeesForBookingAPI } from "../services/operations/employeeAPI";
 import YachtSelect from "../components/YachtSelect";
+import { convertLeadAPI } from "../services/operations/leadAPI";
 
 function CreateBooking() {
   const navigate = useNavigate();
@@ -23,16 +24,16 @@ function CreateBooking() {
   const user = JSON.parse(localStorage.getItem("user"));
   const isAdmin = user?.type === "admin";
   const [formData, setFormData] = useState({
-    name: "",
-    contact: "",
+    name: prefill.leadName || "",
+    contact: prefill.leadContact || "",
     govtId: "",
-    email: "",
+    email: prefill.leadEmail || "",
     yachtId: prefill.yachtId || "",
-    totalAmount: "",
+    totalAmount: prefill.leadAmount ? String(prefill.leadAmount) : "",
     date: prefill.date || "",
     startTime: prefill.startTime || "",
     endTime: prefill.endTime || "",
-    numPeople: "",
+    numPeople: prefill.leadPax ? String(prefill.leadPax) : "",
     advanceAmount: "",
     onBehalfEmployeeId: user?._id,
     extraDetails: "",
@@ -55,7 +56,7 @@ function CreateBooking() {
   const typingTimeoutRef = useRef(null);
   const originalSlotRef = useRef({ start: "", end: "" }); // stores the clean slot times before any custom override
   const [employees, setEmployees] = useState([]);
-  const [showExtraDetails, setShowExtraDetails] = useState(false);
+  const [showExtraDetails, setShowExtraDetails] = useState(!!prefill.leadNotes);
   const [
     customTimeEnabled, setCustomTimeEnabled] = useState(false);
   const [customStart, setCustomStart] = useState("");
@@ -95,7 +96,7 @@ function CreateBooking() {
 
   const [selectedExtras, setSelectedExtras] = useState(defaultInclusions);
 
-  const [manualNotes, setManualNotes] = useState("");
+  const [manualNotes, setManualNotes] = useState(prefill.leadNotes || "");
 
   const handleExtraToggle = (label) => {
     setSelectedExtras((prev) =>
@@ -569,6 +570,16 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
           },
           token
         );
+      }
+
+      // Booking came from a lead: link them. This can never undo or fail the booking.
+      if (prefill.leadId) {
+        try {
+          await convertLeadAPI(prefill.leadId, booking._id, token);
+        } catch (leadErr) {
+          console.error("Lead link failed (booking was created):", leadErr);
+          toast.error("Booking created, but the lead could not be marked as converted. Open the lead and check it.");
+        }
       }
 
       // navigate("/bookings");
