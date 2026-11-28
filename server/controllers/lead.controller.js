@@ -116,7 +116,7 @@ export const getMeta = async (req, res) => {
   const [companies, yachts] = await Promise.all([
     CompanyModel.find({ _id: { $in: ids } }).select("name").sort({ name: 1 }).lean(),
     YachtModel.find({ company: { $in: ids }, status: { $ne: "inactive" } })
-      .select("name company capacity")
+      .select("name company capacity sailStartTime sailEndTime duration specialSlotTimes")
       .sort({ name: 1 })
       .lean(),
   ]);

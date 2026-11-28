@@ -12,9 +12,7 @@ import {
   SOURCES,
   displayName,
   paxText,
-  occasionText,
   budgetText,
-  formatInquiry,
   bookingText,
   dueInfo,
   inr,
@@ -265,52 +263,33 @@ export default function Leads() {
             </div>
           )}
 
-          <div className={styles.list} style={{ opacity: loading && data.leads.length ? 0.6 : 1 }}>
+          <div className={styles.leadList} style={{ opacity: loading && data.leads.length ? 0.6 : 1 }}>
             {data.leads.map((l) => {
               const sm = STATUS_META[l.status] || STATUS_META.new;
               const quote = latestQuotation(l);
               const due = dueInfo(l);
               const open = OPEN_STATUSES.includes(l.status);
-              const chips = [paxText(l), occasionText(l), budgetText(l)].filter(Boolean);
+              const budget = budgetText(l);
+              const guests = paxText(l);
+              const sub = [l.yachtPreferenceName || "Any yacht", guests].filter(Boolean).join(" · ");
               return (
-                <div key={l._id} className={styles.card} onClick={() => setDetailId(l._id)}>
-                  <div className={styles.cardTop}>
-                    <div>
-                      <h3 className={styles.cardName}>{displayName(l)}</h3>
-                      <a className={styles.cardPhone} href={`tel:${l.phone}`} onClick={(e) => e.stopPropagation()}>
-                        {l.customerName ? l.phone : "No name saved"}
-                      </a>
-                    </div>
-                    <span className={styles.badge} style={{ background: sm.bg, color: sm.color }}>● {sm.label}</span>
+                <div key={l._id} className={`${styles.leadRow} ${open ? "" : styles.leadRowDim}`} onClick={() => setDetailId(l._id)}>
+                  <div className={styles.leadTop}>
+                    <h3 className={styles.leadName}>{displayName(l)}</h3>
+                    <span className={styles.statusPill} style={{ background: sm.bg, color: sm.color, borderColor: sm.color + "55" }}>
+                      <span className={styles.statusDot} />{sm.label}
+                    </span>
                   </div>
-
-                  <div className={styles.dateGrid}>
-                    <div>
-                      <div className={styles.k}>Inquiry</div>
-                      <div className={styles.dateVal}>{formatInquiry(l.createdAt)}</div>
-                    </div>
-                    <div>
-                      <div className={styles.k}>Booking</div>
-                      <div className={styles.dateVal}>{bookingText(l)}</div>
-                    </div>
-                  </div>
-
-                  {(chips.length > 0 || quote) && (
-                    <div className={styles.chips}>
-                      {chips.map((c) => <span key={c} className={styles.chip}>{c}</span>)}
-                      {quote && <span className={styles.chip}>Quoted {inr(quote.amount)}</span>}
-                    </div>
-                  )}
-
-                  <div className={styles.meta}>
+                  <div className={styles.leadYacht}>{sub}</div>
+                  <div className={styles.leadMeta}>
+                    {budget && <span>{budget}</span>}
+                    {l.preferredDate && <span><strong>{bookingText(l)}</strong></span>}
+                    {quote && <span>Quoted {inr(quote.amount)}</span>}
                     {due && <span className={`${styles.dueText} ${DUE_CLASS[due.tone]}`}>{due.text}</span>}
-                    {due && " · "}
-                    {l.source}
-                    {l.isStale && " · No contact 2+ days"}
+                    {l.source && <span>· {l.source}</span>}
                   </div>
-
                   {open && (
-                    <div className={styles.cardActions}>
+                    <div className={styles.leadActions}>
                       <a
                         className={`${styles.btn} ${styles.btnGreen} ${styles.btnSmall}`}
                         style={{ textDecoration: "none" }}
@@ -321,13 +300,14 @@ export default function Leads() {
                       >
                         WhatsApp
                       </a>
-                      <button
-                        type="button"
+                      <a
                         className={`${styles.btn} ${styles.btnGhost} ${styles.btnSmall}`}
-                        onClick={(e) => { e.stopPropagation(); setDetailId(l._id); }}
+                        style={{ textDecoration: "none" }}
+                        href={`tel:${l.phone}`}
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        Open
-                      </button>
+                        Call
+                      </a>
                     </div>
                   )}
                 </div>
