@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import YachtSelect from "../YachtSelect";
 import toast from "react-hot-toast";
 import styles from "../../styles/Leads.module.css";
 import {
@@ -396,16 +397,20 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
           </Row>
 
           {/* 4. Yacht */}
-          <Row label="Yacht">
-            <select
-              className={styles.select}
-              aria-label="Yacht"
+          <Row label="Yacht (optional)">
+            <YachtSelect
+              className={styles.input}
+              name="yachtPreference"
+              yachts={yachts}
               value={form.yachtPreference}
+              placeholder="Any yacht — tap to search or select"
               onChange={(e) => setForm((f) => ({ ...f, yachtPreference: e.target.value }))}
-            >
-              <option value="">Any yacht</option>
-              {yachts.map((y) => <option key={y._id} value={y._id}>{y.name}</option>)}
-            </select>
+            />
+            {form.yachtPreference && (
+              <button type="button" className={styles.clearLink} onClick={() => setForm((f) => ({ ...f, yachtPreference: "" }))}>
+                ✕ Clear yacht
+              </button>
+            )}
           </Row>
 
           {/* 5. Guests */}

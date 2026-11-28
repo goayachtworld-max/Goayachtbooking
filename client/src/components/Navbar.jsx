@@ -333,15 +333,27 @@ function Navbar({ user, onLogout }) {
 
   const MASTERS_PATHS = ["/all-yachts", "/register-company", "/create-customer", "/all-employees", "/whatsapp"];
 
-  const bottomBarPaths = ["/bookings", "/availability", "/grid-availability"];
+  const bottomBarPaths = ["/bookings", "/availability", "/leads"];
   const bottomBarCoreItems = allNavItems.filter((item) => bottomBarPaths.includes(item.path));
   const bottomBarItems = user?.type === "admin"
     ? [homeItem, ...bottomBarCoreItems]
     : bottomBarCoreItems;
 
-  const coreNavItems = allNavItems.filter((item) => !MASTERS_PATHS.includes(item.path));
-  const mastersNavItems = allNavItems.filter((item) => MASTERS_PATHS.includes(item.path));
-  const mastersActive = MASTERS_PATHS.includes(location.pathname);
+  // Desktop top bar: Calendar lives inside the expand button; Leads sits right after Availability
+  const CALENDAR_PATH = "/grid-availability";
+  const calendarItem = allNavItems.find((item) => item.path === CALENDAR_PATH);
+  const desktopCore = allNavItems.filter((item) => !MASTERS_PATHS.includes(item.path) && item.path !== CALENDAR_PATH);
+  const leadsIdx = desktopCore.findIndex((item) => item.path === "/leads");
+  const reportsIdx = desktopCore.findIndex((item) => item.path === "/reports");
+  const coreNavItems =
+    leadsIdx > -1 && reportsIdx > -1 && leadsIdx > reportsIdx
+      ? [...desktopCore.slice(0, reportsIdx), desktopCore[leadsIdx], ...desktopCore.slice(reportsIdx).filter((_, i) => i + reportsIdx !== leadsIdx)]
+      : desktopCore;
+  const mastersNavItems = [
+    ...(calendarItem ? [calendarItem] : []),
+    ...allNavItems.filter((item) => MASTERS_PATHS.includes(item.path)),
+  ];
+  const mastersActive = location.pathname === CALENDAR_PATH || MASTERS_PATHS.includes(location.pathname);
 
   const drawerCoreItems = allNavItems.filter((item) => !bottomBarPaths.includes(item.path) && !MASTERS_PATHS.includes(item.path));
   const drawerMastersItems = allNavItems.filter((item) => !bottomBarPaths.includes(item.path) && MASTERS_PATHS.includes(item.path));
