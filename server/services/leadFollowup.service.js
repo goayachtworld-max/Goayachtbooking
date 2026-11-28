@@ -37,7 +37,7 @@ export const runLeadFollowupReminders = async () => {
       title: "Lead follow-ups due",
       message:
         n === 1
-          ? `Follow up with ${g.leads[0].customerName} today`
+          ? `Follow up with ${g.leads[0].customerName || "a lead"} today`
           : `${n} lead follow-ups are due today`,
       type: "lead_followup_due",
       leadId: n === 1 ? g.leads[0]._id : undefined,

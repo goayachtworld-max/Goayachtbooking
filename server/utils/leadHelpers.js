@@ -4,6 +4,7 @@ const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
 export const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const PHONE_RE = /^\+?[0-9]{10,15}$/;
+export const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/; // 24-hour HH:MM
 
 /** True for a real calendar date written as YYYY-MM-DD (rejects 2026-02-31). */
 export const isValidYmd = (s) => {
@@ -50,6 +51,7 @@ export const normalisePhone = (raw) => {
  * (If the business later wants "N days after", change only this function.)
  */
 export const deriveRange = (preferredDate, flexible, flexibleDays) => {
+  if (!preferredDate) return { dateFrom: undefined, dateTo: undefined };
   const days = flexible ? Math.max(0, Math.min(30, Number(flexibleDays) || 0)) : 0;
   if (!days) return { dateFrom: preferredDate, dateTo: preferredDate };
   return {
@@ -75,7 +77,7 @@ export const parseFollowUp = (input) => {
 /** Escape user text before using it inside a RegExp. */
 export const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export const OPEN_STATUSES = ["new", "contacted", "quotation_sent"];
+export const OPEN_STATUSES = ["new", "contacted", "follow_up", "quotation_sent"];
 export const CLOSED_STATUSES = ["converted", "lost", "completed"];
 export const ALL_STATUSES = [...OPEN_STATUSES, ...CLOSED_STATUSES];
 

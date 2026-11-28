@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import {
   ALL_STATUSES,
   PHONE_RE,
+  TIME_RE,
   YMD_RE,
   deriveRange,
 } from "../utils/leadHelpers.js";
@@ -54,7 +55,8 @@ const leadSchema = new mongoose.Schema(
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "Employee", required: true },
 
     // ── Who is asking ──
-    customerName: { type: String, required: true, trim: true, minlength: 2, maxlength: 100 },
+    // Name is optional (quick capture); the phone number is the only required contact detail
+    customerName: { type: String, trim: true, maxlength: 100, default: "" },
     phone: {
       type: String,
       required: true,
@@ -76,20 +78,23 @@ const leadSchema = new mongoose.Schema(
     customerId: { type: mongoose.Schema.Types.ObjectId, ref: "Customer", default: null },
 
     // ── What they want ──
-    pax: {
-      type: Number,
-      required: true,
-      min: 1,
-      max: 500,
-      validate: { validator: Number.isInteger, message: "Pax must be a whole number" },
+    adults: {
+      type: Number, min: 0, max: 500, default: 0,
+      validate: { validator: Number.isInteger, message: "Adults must be a whole number" },
     },
-    occasion: { type: String, enum: LEAD_OCCASIONS, default: "Other" },
+    kids: {
+      type: Number, min: 0, max: 500, default: 0,
+      validate: { validator: Number.isInteger, message: "Kids must be a whole number" },
+    },
+    pax: { type: Number, min: 0, max: 1000, default: 0 }, // always adults + kids (set below)
+    occasion: { type: String, enum: ["", ...LEAD_OCCASIONS], default: "" },
     occasionOther: { type: String, trim: true, maxlength: 100, default: "" },
     packageInterest: { type: String, trim: true, maxlength: 200, default: "" },
     requirements: { type: String, trim: true, maxlength: 1000, default: "" },
 
     // ── When (IST calendar dates as YYYY-MM-DD strings) ──
-    preferredDate: { type: String, required: true, match: YMD_RE },
+    preferredDate: { type: String, match: YMD_RE, default: undefined }, // optional: the "booking date"
+    bookingTime: { type: String, match: TIME_RE, default: undefined }, //   optional: HH:MM, 24-hour
     flexible: { type: Boolean, default: false },
     flexibleDays: { type: Number, min: 0, max: 30, default: 0 },
     dateFrom: { type: String, match: YMD_RE }, // derived: preferredDate - flexibleDays
@@ -132,8 +137,10 @@ const leadSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Always keep the derived date range in step with the preferred date
+// Keep derived values in step: pax = adults + kids, and the date range follows the booking date
 leadSchema.pre("validate", function (next) {
+  this.pax = (this.adults || 0) + (this.kids || 0);
+
   if (this.preferredDate && YMD_RE.test(this.preferredDate)) {
     const { dateFrom, dateTo } = deriveRange(
       this.preferredDate,
@@ -142,6 +149,11 @@ leadSchema.pre("validate", function (next) {
     );
     this.dateFrom = dateFrom;
     this.dateTo = dateTo;
+  } else {
+    this.dateFrom = undefined;
+    this.dateTo = undefined;
+    this.flexible = false;
+    this.flexibleDays = 0;
   }
   next();
 });

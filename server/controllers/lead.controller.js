@@ -6,6 +6,7 @@ import { CompanyModel } from "../models/company.model.js";
 import {
   OPEN_STATUSES,
   ALL_STATUSES,
+  addDaysYmd,
   STALE_AFTER_HOURS,
   YMD_RE,
   deriveRange,
@@ -87,6 +88,10 @@ const decorate = (doc) => {
   return l;
 };
 
+// 09:00 IST, N days from today
+const followUpIn = (days) => parseFollowUp(addDaysYmd(todayIST(), days));
+const istDateText = (date) => new Date(date.getTime() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+
 const pushActivity = (lead, type, text) => {
   lead.activities.push({ type, text, at: new Date() });
 };
@@ -144,16 +149,18 @@ export const createLead = async (req, res) => {
   const lead = new LeadModel({
     company,
     createdBy: req.user.id,
-    customerName: b.customerName,
+    customerName: b.customerName || "",
     phone: b.phone,
     altPhone: b.altPhone || undefined,
     email: b.email || undefined,
-    pax: b.pax,
-    occasion: b.occasion || "Other",
+    adults: b.adults || 0,
+    kids: b.kids || 0, // pax is worked out from adults + kids by the model
+    occasion: b.occasion || "",
     occasionOther: b.occasion === "Other" ? b.occasionOther || "" : "",
     packageInterest: b.packageInterest || "",
     requirements: b.requirements || "",
-    preferredDate: b.preferredDate,
+    preferredDate: b.preferredDate || undefined,
+    bookingTime: b.bookingTime || undefined,
     flexible,
     flexibleDays: flexible ? b.flexibleDays || 0 : 0,
     timePreference: b.timePreference || "",
@@ -224,7 +231,16 @@ export const listLeads = async (req, res) => {
   const filter = { ...base };
 
   if (q.status) {
-    const wanted = String(q.status).split(",").map((s) => s.trim()).filter((s) => ALL_STATUSES.includes(s));
+    // "open" stands for every status that is still being worked on
+    const wanted = [
+      ...new Set(
+        String(q.status)
+          .split(",")
+          .map((s) => s.trim())
+          .flatMap((s) => (s === "open" ? OPEN_STATUSES : [s]))
+          .filter((s) => ALL_STATUSES.includes(s))
+      ),
+    ];
     if (wanted.length) filter.status = { $in: wanted };
   }
   if (q.source) filter.source = String(q.source);
@@ -251,6 +267,10 @@ export const listLeads = async (req, res) => {
     filter.status = { $in: OPEN_STATUSES };
     filter.nextFollowUpAt = { $ne: null, $lte: endToday };
   }
+  if (q.overdue === "true") {
+    filter.status = { $in: OPEN_STATUSES };
+    filter.nextFollowUpAt = { $ne: null, $lt: startOfTodayIST() };
+  }
   if (q.stale === "true") {
     const cutoff = new Date(Date.now() - STALE_AFTER_HOURS * 3600 * 1000);
     filter.status = { $in: OPEN_STATUSES };
@@ -260,7 +280,7 @@ export const listLeads = async (req, res) => {
   let sort = { createdAt: -1 };
   if (q.sort === "oldest") sort = { createdAt: 1 };
   else if (q.sort === "event") sort = { preferredDate: 1, createdAt: -1 };
-  else if (q.followUpDue === "true") sort = { nextFollowUpAt: 1 };
+  else if (q.followUpDue === "true" || q.overdue === "true") sort = { nextFollowUpAt: 1 };
 
   const [leads, total, statusRows, dueCount, overdueCount] = await Promise.all([
     LeadModel.find(filter)
@@ -333,12 +353,19 @@ export const updateLead = async (req, res) => {
   if (has("phone")) lead.phone = b.phone;
   if (has("altPhone")) lead.altPhone = b.altPhone || undefined;
   if (has("email")) lead.email = b.email || undefined;
-  if (has("pax")) lead.pax = b.pax;
+  if (has("adults")) lead.adults = b.adults ?? 0;
+  if (has("kids")) lead.kids = b.kids ?? 0;
   if (has("occasion")) {
     lead.occasion = b.occasion;
     if (b.occasion !== "Other") lead.occasionOther = "";
   }
-  if (has("preferredDate")) lead.preferredDate = b.preferredDate;
+  if (has("preferredDate")) lead.preferredDate = b.preferredDate || undefined;
+  // Clearing the booking date also switches "flexible" off (unless this same request turns it on)
+  if (has("preferredDate") && !b.preferredDate && !(has("flexible") && b.flexible === true)) {
+    lead.flexible = false;
+    lead.flexibleDays = 0;
+  }
+  if (has("bookingTime")) lead.bookingTime = b.bookingTime || undefined;
   if (has("flexible")) lead.flexible = b.flexible;
   if (has("flexibleDays")) lead.flexibleDays = b.flexibleDays || 0;
   if (!lead.flexible) lead.flexibleDays = 0;
@@ -370,7 +397,10 @@ export const updateLead = async (req, res) => {
   if (lead.occasion === "Other" && !(lead.occasionOther && lead.occasionOther.trim())) {
     throw httpError(400, "Please describe the occasion when you choose “Other”");
   }
-  if (lead.preferredDate !== beforeDate) {
+  if (lead.flexible && !lead.preferredDate) {
+    throw httpError(400, "Choose a booking date before marking the dates as flexible");
+  }
+  if (lead.preferredDate && lead.preferredDate !== beforeDate) {
     const { dateTo } = deriveRange(lead.preferredDate, lead.flexible, lead.flexibleDays);
     if (dateTo < todayIST()) {
       throw httpError(400, "The preferred date (and flexible range) is already in the past");
@@ -387,7 +417,7 @@ export const updateLeadStatus = async (req, res) => {
   const lead = await findOwnLead(req, req.params.id);
   if (!lead) return notFound(res);
 
-  const { status, lostReason, note } = req.body;
+  const { status, lostReason, note, nextFollowUpAt } = req.body;
   const from = lead.status;
 
   if (status === "contacted") {
@@ -396,21 +426,33 @@ export const updateLeadStatus = async (req, res) => {
       lead.status = "contacted";
       lead.lostReason = undefined;
       lead.closedAt = null;
-      pushActivity(lead, "status", "Reopened (was marked lost)");
-    } else if (from === "new") {
+      pushActivity(lead, "status", "Reopened (was marked not interested)");
+    } else if (isOpen(lead)) {
+      if (from === "contacted") throw httpError(409, "This lead is already marked as contacted");
       lead.status = "contacted";
       markContacted(lead);
       pushActivity(lead, "status", "Marked as contacted");
-    } else if (isOpen(lead)) {
-      throw httpError(409, "This lead is already in progress");
     } else {
       throw httpError(409, "This lead is closed. You can only add notes.");
     }
+  } else if (status === "follow_up") {
+    if (!isOpen(lead)) {
+      throw httpError(
+        409,
+        from === "lost" ? "Reopen this lead before planning a follow-up" : "This lead is closed. You can only add notes."
+      );
+    }
+    // Follow up needs a date: use the one sent, otherwise 2 days from now
+    const when = (nextFollowUpAt && parseFollowUp(nextFollowUpAt)) || followUpIn(2);
+    lead.status = "follow_up";
+    lead.nextFollowUpAt = when;
+    lead.lastReminderOn = undefined;
+    pushActivity(lead, "status", `Follow up planned for ${istDateText(when)}`);
   } else if (status === "lost" || status === "completed") {
     if (!isOpen(lead)) {
       throw httpError(
         409,
-        from === "lost" ? "This lead is already marked lost" : "This lead is closed. You can only add notes."
+        from === "lost" ? "This lead is already marked as not interested" : "This lead is closed. You can only add notes."
       );
     }
     lead.status = status;
@@ -419,7 +461,7 @@ export const updateLeadStatus = async (req, res) => {
     if (status === "lost") {
       lead.lostReason = { code: lostReason.code, note: lostReason.note || undefined };
       const label = LOST_LABELS[lostReason.code] || lostReason.code;
-      pushActivity(lead, "status", `Marked lost: ${label}${lostReason.note ? ` — ${lostReason.note}` : ""}`);
+      pushActivity(lead, "status", `Not interested: ${label}${lostReason.note ? ` — ${lostReason.note}` : ""}`);
     } else {
       pushActivity(lead, "status", `Completed: ${note}`);
     }

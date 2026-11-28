@@ -3,14 +3,15 @@
 export const STATUS_META = {
   new:            { label: "New",            color: "#1d6fa4", bg: "#e8f3fb" },
   contacted:      { label: "Contacted",      color: "#7c3aed", bg: "#f3ebff" },
+  follow_up:      { label: "Follow up",      color: "#0e7490", bg: "#e0f5f8" },
   quotation_sent: { label: "Quotation sent", color: "#b45309", bg: "#fff4e0" },
   converted:      { label: "Converted",      color: "#15803d", bg: "#e7f7ec" },
-  lost:           { label: "Lost",           color: "#b91c1c", bg: "#fdecec" },
+  lost:           { label: "Not interested", color: "#b91c1c", bg: "#fdecec" }, // stored as "lost"
   completed:      { label: "Completed",      color: "#475569", bg: "#eef1f5" },
 };
 
-export const OPEN_STATUSES = ["new", "contacted", "quotation_sent"];
-export const STATUS_ORDER = ["new", "contacted", "quotation_sent", "converted", "lost", "completed"];
+export const OPEN_STATUSES = ["new", "contacted", "follow_up", "quotation_sent"];
+export const STATUS_ORDER = ["new", "contacted", "follow_up", "quotation_sent", "converted", "lost", "completed"];
 
 export const SOURCES = ["WhatsApp", "Instagram", "Call", "Website", "Walk-in", "Referral", "Agent", "Other"];
 export const OCCASIONS = ["Birthday", "Anniversary", "Corporate", "Proposal", "Party", "Other"];
@@ -128,9 +129,11 @@ export const waLink = (phone, text) =>
   `https://wa.me/${waNumber(phone)}?text=${encodeURIComponent(text)}`;
 
 export const followUpMessage = (lead) => {
-  const first = String(lead?.customerName || "").trim().split(/\s+/)[0] || "there";
+  const first = String(lead?.customerName || "").trim().split(/\s+/)[0] || "Sir/Madam";
+  const people = lead?.pax > 0 ? ` for ${lead.pax} ${lead.pax === 1 ? "person" : "people"}` : "";
+  const when = lead?.preferredDate ? ` on ${formatYmd(lead.preferredDate)}` : "";
   return (
-    `Hello ${first}, this is a follow-up on your yacht inquiry for ${lead?.pax} people on ${formatYmd(lead?.preferredDate)}. ` +
+    `Hello ${first}, this is a follow-up on your yacht inquiry${people}${when}. ` +
     `Any update from your side? Happy to help with dates, pricing or anything else you need.`
   );
 };
@@ -141,9 +144,65 @@ export const bookingNotesFromLead = (lead) => {
   const occ = occasionText(lead);
   if (occ) parts.push(`Occasion: ${occ}`);
   if (lead?.packageInterest) parts.push(`Package: ${lead.packageInterest}`);
-  if (lead?.requirements) parts.push(`Requirements: ${lead.requirements}`);
+  if (lead?.requirements) parts.push(`Note: ${lead.requirements}`);
   return parts.join("\n");
 };
 
 export const errorMessage = (err, fallback = "Something went wrong") =>
   err?.response?.data?.message || err?.message || fallback;
+
+/* ───────────── display helpers ───────────── */
+
+/** The name when there is one, otherwise the phone number */
+export const displayName = (lead) => (lead?.customerName || "").trim() || lead?.phone || "Lead";
+
+/** "6 adults · 4 kids" (empty when nothing was entered) */
+export const paxText = (lead) => {
+  const a = lead?.adults || 0;
+  const k = lead?.kids || 0;
+  const parts = [];
+  if (a) parts.push(`${a} ${a === 1 ? "adult" : "adults"}`);
+  if (k) parts.push(`${k} ${k === 1 ? "kid" : "kids"}`);
+  return parts.join(" · ");
+};
+
+const timeOf = (iso) =>
+  new Date(iso)
+    .toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true })
+    .toLowerCase();
+
+/** When the inquiry came in: "28 Nov 2026 · 4:06 pm" */
+export const formatInquiry = (iso) =>
+  iso
+    ? `${new Date(iso).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" })} · ${timeOf(iso)}`
+    : "";
+
+/** "18:30" -> "6:30 pm" */
+export const formatTime12 = (hhmm) => {
+  const m = /^(\d{2}):(\d{2})$/.exec(hhmm || "");
+  if (!m) return "";
+  const h = Number(m[1]);
+  return `${h % 12 || 12}:${m[2]} ${h >= 12 ? "pm" : "am"}`;
+};
+
+/** When they want to sail: "10 Dec 2026 · 6:30 pm" or "Not set" */
+export const bookingText = (lead) => {
+  if (!lead?.preferredDate) return "Not set";
+  const flex = lead.flexible && lead.flexibleDays ? ` (±${lead.flexibleDays} days)` : "";
+  const time = lead.bookingTime ? ` · ${formatTime12(lead.bookingTime)}` : "";
+  return `${formatYmd(lead.preferredDate)}${time}${flex}`;
+};
+
+/** Follow-up wording for a card: "9 days overdue", "Due today", "Tomorrow", "In 3 days", "No follow-up" */
+export const dueInfo = (lead) => {
+  if (!OPEN_STATUSES.includes(lead?.status)) return null;
+  const ymd = istYmd(lead.nextFollowUpAt);
+  if (!ymd) return { text: "No follow-up", tone: "none" };
+  const diff = Math.round(
+    (Date.parse(`${ymd}T00:00:00Z`) - Date.parse(`${todayIST()}T00:00:00Z`)) / 86400000
+  );
+  if (diff < 0) return { text: `${-diff} day${-diff === 1 ? "" : "s"} overdue`, tone: "over" };
+  if (diff === 0) return { text: "Due today", tone: "today" };
+  if (diff === 1) return { text: "Tomorrow", tone: "soon" };
+  return { text: `In ${diff} days`, tone: "soon" };
+};

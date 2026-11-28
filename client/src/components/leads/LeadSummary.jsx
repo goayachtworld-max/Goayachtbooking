@@ -72,7 +72,7 @@ export default function LeadSummary({ company, onShowDue }) {
           <div className={styles.statGrid}>
             <div className={styles.stat}><div className={styles.statValue}>{s.statusCounts.total}</div><div className={styles.statLabel}>Total leads</div></div>
             <div className={styles.stat}><div className={styles.statValue}>{s.conversionRate}%</div><div className={styles.statLabel}>Converted (of all leads)</div></div>
-            <div className={styles.stat}><div className={styles.statValue}>{s.winRate}%</div><div className={styles.statLabel}>Won vs lost</div></div>
+            <div className={styles.stat}><div className={styles.statValue}>{s.winRate}%</div><div className={styles.statLabel}>Converted vs not interested</div></div>
             <div className={styles.stat}>
               <div className={styles.statValue}>{s.avgFirstResponseHours === null ? "–" : `${s.avgFirstResponseHours} h`}</div>
               <div className={styles.statLabel}>Avg first response</div>
@@ -95,8 +95,8 @@ export default function LeadSummary({ company, onShowDue }) {
           </div>
 
           <div className={styles.card2}>
-            <h4 className={styles.sectionTitle}>Why leads were lost</h4>
-            {s.lostReasons.length === 0 && <div className={styles.hint}>No lost leads in this period.</div>}
+            <h4 className={styles.sectionTitle}>Why customers were not interested</h4>
+            {s.lostReasons.length === 0 && <div className={styles.hint}>No “not interested” leads in this period.</div>}
             {s.lostReasons.map((r) => <Bar key={r.code} label={r.label} value={r.count} max={maxLost} />)}
           </div>
 

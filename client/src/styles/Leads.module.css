@@ -152,3 +152,33 @@
 .table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
 .table th { text-align: left; color: var(--muted); font-size: 0.68rem; text-transform: uppercase; padding: 6px 4px; }
 .table td { padding: 7px 4px; border-top: 1px solid var(--line); }
+
+/* ── pipeline stat cards (tap to filter) ── */
+.statCards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 12px; }
+@media (min-width: 640px) { .statCards { grid-template-columns: repeat(4, 1fr); } }
+.statCard {
+  display: flex; flex-direction: column; gap: 6px; text-align: left; cursor: pointer; font-family: inherit;
+  background: #fff; color: var(--ink); border: 1.5px solid var(--line); border-radius: 14px; padding: 12px 14px;
+}
+.statCardActive { border: 2px solid var(--ink); padding: 11.5px 13.5px; }
+.statCardTop { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.statCardLabel { font-size: 0.66rem; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.statCardValue { font-size: 1.7rem; font-weight: 800; line-height: 1; }
+
+/* ── card details ── */
+.dateGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.dateVal { font-size: 0.82rem; font-weight: 600; }
+.dueText { font-weight: 700; }
+.dueOver { color: #dc2626; }
+.dueToday { color: #d97706; }
+.dueSoon { color: #1d6fa4; }
+.dueNone { color: var(--muted); font-weight: 600; }
+
+/* ── Contacted / Follow up / Not interested ── */
+.statusRow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.statusBtn {
+  border: 1.5px solid var(--line); background: #fff; color: var(--ink); border-radius: 10px;
+  padding: 10px 6px; font-weight: 700; font-size: 0.82rem; cursor: pointer; font-family: inherit;
+}
+.statusBtn:disabled { cursor: default; }
+.statusBtnOn { background: var(--ink); color: #fff; border-color: var(--ink); }

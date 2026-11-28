@@ -21,7 +21,10 @@ import {
   formatYmd,
   formatDateTime,
   followUpYmd,
-  dateText,
+  displayName,
+  formatInquiry,
+  bookingText,
+  paxText,
   budgetText,
   inr,
   occasionText,
@@ -30,7 +33,6 @@ import {
   followUpMessage,
   bookingNotesFromLead,
   errorMessage,
-  TIME_PREFS,
 } from "./leadConstants";
 
 const nextDateFromChoice = (choice) =>
@@ -61,6 +63,10 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
   const [noteNext, setNoteNext] = useState("keep");
   // follow-up date
   const [fuDate, setFuDate] = useState("");
+  // "Follow up" status
+  const [fsChoice, setFsChoice] = useState("2");
+  const [fsDate, setFsDate] = useState("");
+  const [more, setMore] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -150,7 +156,7 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
     e.preventDefault();
     const ok = await run(
       () => updateLeadStatusAPI(lead._id, { status: "lost", lostReason: { code: lostCode, note: lostNote } }, token),
-      "Marked as lost"
+      "Saved as not interested"
     );
     if (ok) { setPanel(null); setLostNote(""); }
   };
@@ -167,6 +173,19 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
   const markContacted = () =>
     run(() => updateLeadStatusAPI(lead._id, { status: "contacted" }, token),
       lead.status === "lost" ? "Lead reopened" : "Marked as contacted");
+
+  const saveFollowUpStatus = async () => {
+    const when = fsChoice === "custom" ? fsDate : addDaysYmd(todayIST(), Number(fsChoice));
+    if (!when) {
+      setError("Pick a follow-up date");
+      return;
+    }
+    const ok = await run(
+      () => updateLeadStatusAPI(lead._id, { status: "follow_up", nextFollowUpAt: when }, token),
+      "Follow up planned"
+    );
+    if (ok) setPanel(null);
+  };
 
   const saveNote = async (e) => {
     e.preventDefault();
@@ -216,7 +235,6 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
   };
 
   const meta_ = lead ? STATUS_META[lead.status] : null;
-  const timePref = lead ? TIME_PREFS.find((t) => t.value === lead.timePreference)?.label : "";
 
   const kv = (k, v) =>
     v ? (
@@ -231,7 +249,7 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
       <div className={styles.modal}>
         <div className={styles.modalHead}>
           <div>
-            <h3 className={styles.modalTitle}>{lead ? lead.customerName : "Lead"}</h3>
+            <h3 className={styles.modalTitle}>{lead ? displayName(lead) : "Lead"}</h3>
             {lead && (
               <span className={styles.badge} style={{ background: meta_.bg, color: meta_.color }}>
                 {meta_.label}
@@ -248,27 +266,74 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
           {lead && (
             <>
               <div className={styles.kvGrid}>
-                {kv("Phone", <a href={`tel:${lead.phone}`}>{lead.phone}</a>)}
+                {kv("Name", lead.customerName || "—")}
+                {kv("Number", <a href={`tel:${lead.phone}`}>{lead.phone}</a>)}
+                {kv("Inquiry date | time", formatInquiry(lead.createdAt))}
+                {kv("Booking date | time", bookingText(lead))}
+                {kv("Guests", paxText(lead))}
+                {kv("Occasion", occasionText(lead))}
+                {kv("Budget", budgetText(lead))}
                 {kv("Alternate phone", lead.altPhone)}
                 {kv("Email", lead.email)}
-                {kv("Guests", `${lead.pax} pax`)}
-                {kv("Occasion", occasionText(lead))}
                 {kv("Package", lead.packageInterest)}
-                {kv("Date", dateText(lead))}
-                {kv("Time", lead.timePreference ? timePref : "")}
-                {kv("Duration", lead.durationHours ? `${lead.durationHours} h` : "")}
                 {kv("Yacht preference", lead.yachtPreferenceName)}
-                {kv("Budget", budgetText(lead))}
                 {kv("Source", lead.source)}
-                {kv("Added", formatDateTime(lead.createdAt))}
                 {kv("Last contact", lead.lastContactedAt ? formatDateTime(lead.lastContactedAt) : "")}
                 {kv("Follow-ups sent", lead.followUpCount ? String(lead.followUpCount) : "")}
-                {lead.status === "lost" && kv("Lost reason", `${LOST_REASONS.find((r) => r.code === lead.lostReason?.code)?.label || ""}${lead.lostReason?.note ? ` — ${lead.lostReason.note}` : ""}`)}
+                {lead.status === "lost" && kv("Reason", `${LOST_REASONS.find((r) => r.code === lead.lostReason?.code)?.label || ""}${lead.lostReason?.note ? ` — ${lead.lostReason.note}` : ""}`)}
               </div>
               {lead.requirements && (
                 <div className={styles.panel} style={{ marginTop: 0 }}>
-                  <div className={styles.k}>Requirements</div>
+                  <div className={styles.k}>Note</div>
                   <div className={styles.v} style={{ whiteSpace: "pre-wrap" }}>{lead.requirements}</div>
+                </div>
+              )}
+
+              {/* status: the three states used day to day */}
+              {open && (
+                <div className={styles.section}>
+                  <h4 className={styles.sectionTitle}>Status</h4>
+                  <div className={styles.statusRow}>
+                    <button
+                      type="button"
+                      className={`${styles.statusBtn} ${lead.status === "contacted" ? styles.statusBtnOn : ""}`}
+                      disabled={busy || lead.status === "contacted"}
+                      onClick={markContacted}
+                    >
+                      Contacted
+                    </button>
+                    <button
+                      type="button"
+                      className={`${styles.statusBtn} ${lead.status === "follow_up" ? styles.statusBtnOn : ""}`}
+                      disabled={busy}
+                      onClick={() => openPanel("followstatus")}
+                    >
+                      Follow up
+                    </button>
+                    <button type="button" className={styles.statusBtn} disabled={busy} onClick={() => openPanel("lost")}>
+                      Not interested
+                    </button>
+                  </div>
+
+                  {panel === "followstatus" && (
+                    <div className={styles.panel}>
+                      <div className={styles.row} style={{ flexWrap: "wrap" }}>
+                        <select className={styles.select} style={{ maxWidth: 170 }} value={fsChoice} onChange={(e) => setFsChoice(e.target.value)}>
+                          <option value="1">Tomorrow</option>
+                          <option value="2">In 2 days</option>
+                          <option value="3">In 3 days</option>
+                          <option value="7">In 1 week</option>
+                          <option value="custom">Pick a date…</option>
+                        </select>
+                        {fsChoice === "custom" && (
+                          <input className={styles.input} style={{ maxWidth: 170 }} type="date" min={todayIST()} value={fsDate} onChange={(e) => setFsDate(e.target.value)} />
+                        )}
+                        <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={busy} onClick={saveFollowUpStatus}>
+                          Save follow up
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -306,14 +371,14 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
                   {open && (
                     <>
                       <button type="button" className={`${styles.btn} ${styles.btnGreen}`} onClick={() => openPanel("followup")}>WhatsApp follow-up</button>
-                      <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => openPanel("quote")}>Quotation sent</button>
-                      {lead.status === "new" && (
-                        <button type="button" className={`${styles.btn} ${styles.btnGhost}`} disabled={busy} onClick={markContacted}>Mark contacted</button>
-                      )}
                       <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={createBooking}>Create booking</button>
-                      <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => openPanel("complete")}>Completed</button>
-                      <button type="button" className={`${styles.btn} ${styles.btnDanger}`} onClick={() => openPanel("lost")}>Lost</button>
+                      <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => openPanel("quote")}>Quotation sent</button>
+                      <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => openPanel("note")}>Add note / log call</button>
                       <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => onEdit(lead)}>Edit</button>
+                      <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => setMore((m) => !m)}>{more ? "Less ▲" : "More ▼"}</button>
+                      {more && (
+                        <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => openPanel("complete")}>Completed</button>
+                      )}
                     </>
                   )}
                   {lead.status === "lost" && (
@@ -322,8 +387,10 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
                   {lead.status === "converted" && lead.convertedBookingId && (
                     <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => navigate("/bookings", { state: { bookingId: lead.convertedBookingId } })}>View booking</button>
                   )}
-                  <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => openPanel("note")}>Add note / log call</button>
-                  {lead.status !== "converted" && (
+                  {!open && (
+                    <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => openPanel("note")}>Add note</button>
+                  )}
+                  {lead.status !== "converted" && (more || !open) && (
                     <button type="button" className={`${styles.btn} ${styles.btnDanger}`} disabled={busy} onClick={remove}>Delete</button>
                   )}
                 </div>
@@ -401,7 +468,7 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
                       <label className={styles.label}>Note{lostCode === "other" ? " *" : ""}</label>
                       <textarea className={styles.textarea} value={lostNote} maxLength={500} required={lostCode === "other"} onChange={(e) => setLostNote(e.target.value)} />
                     </div>
-                    <button type="submit" className={`${styles.btn} ${styles.btnDanger}`} style={{ marginTop: 8 }} disabled={busy}>Mark as lost</button>
+                    <button type="submit" className={`${styles.btn} ${styles.btnDanger}`} style={{ marginTop: 8 }} disabled={busy}>Save as not interested</button>
                   </form>
                 )}
 

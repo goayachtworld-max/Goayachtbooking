@@ -8,6 +8,7 @@ import {
 } from "../models/lead.model.js";
 import {
   PHONE_RE,
+  TIME_RE,
   isValidYmd,
   normalisePhone,
   parseFollowUp,
@@ -47,7 +48,7 @@ const toNumber = (v) => {
 };
 
 const optNumber = (label, opts) =>
-  z.preprocess(toNumber, z.union([z.null(), numberField(label, opts)]).optional());
+  z.preprocess(toNumber, numberField(label, opts).nullable().optional());
 
 const toBool = (v) => (v === "true" ? true : v === "false" ? false : v);
 
@@ -66,58 +67,62 @@ const optPhoneField = (label) =>
   z.preprocess(
     (v) => (v === undefined || v === null ? v : normalisePhone(v)),
     z
-      .union([
-        z.literal(""),
-        z.string().regex(PHONE_RE, `${label} must be 10–15 digits, optionally starting with +`),
-      ])
+      .string()
+      .refine(
+        (v) => v === "" || PHONE_RE.test(v),
+        `${label} must be 10–15 digits, optionally starting with +`
+      )
       .optional()
   );
 
 const optEmail = z
-  .union([
-    z.literal(""),
-    z.string().trim().regex(/^\S+@\S+\.\S+$/, "Email address is not valid"),
-  ])
+  .string()
+  .trim()
+  .refine((v) => v === "" || /^\S+@\S+\.\S+$/.test(v), "Email address is not valid")
   .optional();
 
 // "YYYY-MM-DD" (9:00 IST that day) or a full ISO date-time; null clears it
 const followUpField = z.preprocess(
   (v) => (v === "" ? null : v),
   z
-    .union([
-      z.null(),
-      z.string().refine((v) => parseFollowUp(v) !== null, "Follow-up date is not valid"),
-    ])
+    .string()
+    .refine((v) => parseFollowUp(v) !== null, "Follow-up date is not valid")
+    .nullable()
     .optional()
 );
 
 /* ───────────── lead fields (create + edit) ───────────── */
 
+// Nullable date/time inputs: "" or null clears the value, undefined means "not sent"
+const nullableYmd = (label) =>
+  z.preprocess((v) => (v === "" ? null : v), ymd(label).nullable().optional());
+
+const nullableTime = z.preprocess(
+  (v) => (v === "" ? null : v),
+  z.string().regex(TIME_RE, "Booking time must look like 18:30").nullable().optional()
+);
+
 const leadFields = {
-  customerName: text(100, "Customer name").min(2, "Customer name must be at least 2 characters"),
-  phone: phoneField("Phone"),
+  customerName: optText(100, "Name"), // optional, may be ""
+  phone: phoneField("Phone"),         // the only required field
   altPhone: optPhoneField("Alternate phone"),
   email: optEmail,
 
-  pax: z.preprocess(
-    toNumber,
-    numberField("Number of guests (pax)", { min: 1, max: 500, int: true })
-  ),
-  occasion: z.enum(LEAD_OCCASIONS, { error: "Choose a valid occasion" }).optional(),
+  adults: optNumber("Adults", { min: 0, max: 500, int: true }),
+  kids: optNumber("Kids", { min: 0, max: 500, int: true }),
+  occasion: z.enum(["", ...LEAD_OCCASIONS], { error: "Choose a valid occasion" }).optional(),
   occasionOther: optText(100, "Occasion details"),
   packageInterest: optText(200, "Package"),
-  requirements: optText(1000, "Special requirements"),
+  requirements: optText(1000, "Note"),
 
-  preferredDate: ymd("Preferred date"),
+  preferredDate: nullableYmd("Booking date"),
+  bookingTime: nullableTime,
   flexible: z.preprocess(toBool, z.boolean({ error: "Flexible must be true or false" }).optional()),
   flexibleDays: optNumber("Flexible days", { min: 0, max: 30, int: true }),
   timePreference: z.enum(LEAD_TIME_PREFS, { error: "Choose a valid time preference" }).optional(),
   durationHours: optNumber("Duration (hours)", { min: 0.5, max: 24 }),
 
-  yachtPreference: z.preprocess(
-    (v) => (v === "" ? null : v),
-    z.union([z.null(), objectId("Yacht")]).optional()
-  ),
+  yachtPreference: z.preprocess((v) => (v === "" ? null : v), objectId("Yacht").nullable().optional()),
   budgetMin: optNumber("Minimum budget", { min: 0 }),
   budgetMax: optNumber("Maximum budget", { min: 0 }),
   source: z.enum(LEAD_SOURCES, { error: "Choose a valid source" }).optional(),
@@ -127,6 +132,13 @@ const leadFields = {
 
 // Rules that look at several fields together
 const crossChecks = (d, ctx) => {
+  if ((d.adults || 0) + (d.kids || 0) > 500) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["adults"],
+      message: "Adults + kids cannot be more than 500",
+    });
+  }
   if (
     typeof d.budgetMin === "number" &&
     typeof d.budgetMax === "number" &&
@@ -157,6 +169,13 @@ export const createLeadSchema = z
   })
   .superRefine((d, ctx) => {
     crossChecks(d, ctx);
+    if (d.flexible === true && !d.preferredDate) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["flexible"],
+        message: "Choose a booking date before marking the dates as flexible",
+      });
+    }
     if (d.preferredDate && isValidYmd(d.preferredDate)) {
       const { dateTo } = deriveRange(d.preferredDate, d.flexible, d.flexibleDays);
       if (dateTo < todayIST()) {
@@ -180,21 +199,22 @@ export const updateLeadSchema = z
 
 export const statusSchema = z
   .object({
-    status: z.enum(["contacted", "lost", "completed"], {
-      error: "Status must be contacted, lost or completed",
+    status: z.enum(["contacted", "follow_up", "lost", "completed"], {
+      error: "Status must be contacted, follow_up, lost (not interested) or completed",
     }),
     lostReason: z
       .object({
-        code: z.enum(LOST_REASON_CODES, { error: "Choose a valid lost reason" }),
+        code: z.enum(LOST_REASON_CODES, { error: "Choose a valid reason" }),
         note: optText(500, "Lost reason note"),
       })
       .optional(),
     note: optText(500, "Note"),
+    nextFollowUpAt: followUpField, // used by "follow_up"
   })
   .superRefine((d, ctx) => {
     if (d.status === "lost") {
       if (!d.lostReason) {
-        ctx.addIssue({ code: "custom", path: ["lostReason"], message: "A lost reason is required" });
+        ctx.addIssue({ code: "custom", path: ["lostReason"], message: "Please choose a reason" });
       } else if (d.lostReason.code === "other" && !(d.lostReason.note && d.lostReason.note.trim())) {
         ctx.addIssue({
           code: "custom",
@@ -218,10 +238,7 @@ export const quotationSchema = z
   .object({
     amount: z.preprocess(toNumber, numberField("Quotation amount", { min: 1 })),
     tokenAmount: optNumber("Token amount", { min: 0 }),
-    yachtId: z.preprocess(
-      (v) => (v === "" ? null : v),
-      z.union([z.null(), objectId("Yacht")]).optional()
-    ),
+    yachtId: z.preprocess((v) => (v === "" ? null : v), objectId("Yacht").nullable().optional()),
     yachtName: optText(120, "Yacht name"),
     validUntil: z.preprocess(
       blankToUndef,
