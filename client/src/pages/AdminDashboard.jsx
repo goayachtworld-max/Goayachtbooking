@@ -396,7 +396,8 @@ export default function AdminDashboard({ user }) {
                         <button type="button" title="Back to the usual view" style={monthBtn} onClick={() => setCompletedMonth(null)}>✕</button>
                       </>
                     ) : (
-                      <button type="button" title="See completed trips month-wise" style={monthBtn} onClick={() => setCompletedMonth(monthStr)}>📅 Month</button>
+                      <div/>
+                      // <button type="button" title="See completed trips month-wise" style={monthBtn} onClick={() => setCompletedMonth(monthStr)}>📅 Month</button>
                     )}
                   </span>
                 )}

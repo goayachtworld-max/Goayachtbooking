@@ -17,6 +17,8 @@ import {
 import { adjustSlots } from "../utils/slotEngine";
 import { FiSliders } from "react-icons/fi";
 import DateRangePicker from "../components/DateRangePicker";
+import { clipSlotsAroundRanges } from "../utils/clipSlots";
+import { getEditLimits, closeOneMinuteGaps } from "../utils/slotEditLimits";
 
 /* helpers */
 const todayISO = () => new Date().toISOString().split("T")[0];
@@ -488,8 +490,14 @@ function GridAvailability() {
           endMin: hhmmToMinutes(l.endTime || l.end),
         }));
 
+        // A booking/lock keeps its exact times; slots it only partly overlaps keep their free part
+        const daySlots = clipSlotsAroundRanges(
+          baseSlotsWithMins.map(({ start, end }) => ({ start, end })),
+          [...bookedWithMins, ...lockedWithMins].map((r) => ({ start: r.startTime || r.start, end: r.endTime || r.end }))
+        ).map((s) => ({ ...s, startMin: hhmmToMinutes(s.start), endMin: hhmmToMinutes(s.end) }));
+
         // 🔹 enrich slots using pre-cached minute values
-        const enriched = baseSlotsWithMins.map((slot) => {
+        const enriched = daySlots.map((slot) => {
           const bookedOverlap = bookedWithMins.find(
             (b) => b.startMin < slot.endMin && b.endMin > slot.startMin
           );
@@ -602,6 +610,12 @@ function GridAvailability() {
 
     const booked = day.bookedSlots || [];
     const locked = day.lockedSlots || [];
+
+    // same rule as the full load: exact booking/lock times, free remainder for partly overlapped slots
+    baseSlots = clipSlotsAroundRanges(
+      baseSlots,
+      [...booked, ...locked].map((r) => ({ start: r.startTime || r.start, end: r.endTime || r.end }))
+    );
 
     const enriched = baseSlots.map((slot) => {
       const bookedOverlap = booked.find(
@@ -819,13 +833,15 @@ function GridAvailability() {
     try {
       // Always run adjustSlots so any overlapping free slots get trimmed
       // (not just when the user explicitly changes the start/end times)
-      const updatedSlots = adjustSlots({
+      const adjusted = adjustSlots({
         allSlots: daySlots,
         targetIndex: selectedIndex,
         newStart: start,
         newEnd: end,
         durationMinutes: hhmmToMinutes(yacht.duration),
       });
+      // no odd "17:01" starts left behind when the slot was extended into a free neighbour
+      const updatedSlots = closeOneMinuteGaps(adjusted, start, end);
 
       await updateDaySlots(
         yachtId,
@@ -1557,14 +1573,9 @@ function GridAvailability() {
                         const baseStartMin = hhmmToMinutes(selectedSlot.start);
                         const baseEndMin   = hhmmToMinutes(selectedSlot.end);
 
-                        // Cap end time at the next slot of ANY type (free slots included)
-                        // Prevents extending into the next slot and triggering backend overlap lock
-                        const maxEndMin = daySlots.reduce((cap, s) => {
-                          if (s.start === selectedSlot.start) return cap;
-                          const sm = hhmmToMinutes(s.start);
-                          if (sm > baseStartMin) return Math.min(cap, sm);
-                          return cap;
-                        }, 23 * 60 + 59);
+                        // End time can run into FREE neighbouring slots (saving trims them);
+                        // it is capped only by the next booked / pending / locked slot.
+                        const { maxEndMin, blockerLabel, hasNextBlocker } = getEditLimits(daySlots, selectedSlot);
 
                         const currentStartMin = hhmmToMinutes(editStart || selectedSlot.start);
 
@@ -1572,12 +1583,8 @@ function GridAvailability() {
                         // Prevents moving start into a preceding slot which causes double-lock
                         const yachtSailStart = yacht?.sailStartTime ? hhmmToMinutes(yacht.sailStartTime) : 0;
                         const yachtSailEnd   = yacht?.sailEndTime   ? hhmmToMinutes(yacht.sailEndTime)   : 23 * 60 + 59;
-                        const minStartMin = daySlots.reduce((acc, s) => {
-                          if (s.start === selectedSlot.start) return acc;
-                          const em = hhmmToMinutes(s.end);
-                          if (em <= baseStartMin) return Math.max(acc, em);
-                          return acc;
-                        }, yachtSailStart);
+                        // (only a booked / pending / locked slot before this one limits the start time)
+                        const { minStartMin } = getEditLimits(daySlots, selectedSlot, yachtSailStart);
 
                         // Slabs: -1hr, -30, current, +30, +1hr, +1.5hr
                         const startOptions = [-60, -30, 0, 30, 60, 90].map(d => ({
@@ -1643,13 +1650,13 @@ function GridAvailability() {
                               >
                                 {endOptions.map(opt => (
                                   <option key={opt.value} value={opt.value} disabled={opt.disabled}>
-                                    {to12HourFormat(opt.value)}{opt.disabled && opt.minutes > maxEndMin ? " (booked)" : ""}
+                                    {to12HourFormat(opt.value)}{opt.disabled && hasNextBlocker && opt.minutes > maxEndMin ? ` (${blockerLabel})` : ""}
                                   </option>
                                 ))}
                               </select>
-                              {maxEndMin < 23 * 60 + 59 && (
+                              {hasNextBlocker && (
                                 <div style={{ marginTop: 5, fontSize: 11, color: "#b45309", fontWeight: 600 }}>
-                                  ⚠️ Capped at {to12HourFormat(minutesToHHMM(maxEndMin))} — next slot is booked
+                                  ⚠️ Capped at {to12HourFormat(minutesToHHMM(maxEndMin))} — next slot is {blockerLabel}
                                 </div>
                               )}
                             </div>
