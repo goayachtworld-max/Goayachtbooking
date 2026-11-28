@@ -110,19 +110,19 @@
 @keyframes sheetUp { from { transform: translateY(24px); opacity: 0.6; } to { transform: none; opacity: 1; } }
 .modalHead {
   display: flex; justify-content: space-between; align-items: center; gap: 10px;
-  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px; border-bottom: 1px solid var(--line);
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 8px; border-bottom: 1px solid var(--line);
   background: linear-gradient(135deg, #0a2d4a, #1d6fa4); color: #fff; flex: 0 0 auto;
 }
-.modalTitle { font-size: 1.1rem; font-weight: 800; margin: 0; color: #fff; }
+.modalTitle { font-size: 1rem; font-weight: 800; margin: 0; color: #fff; }
 .modalSub { margin: 2px 0 0; font-size: 0.74rem; color: rgba(255, 255, 255, 0.75); }
-.close { border: 0; background: rgba(255, 255, 255, 0.18); border-radius: 50%; width: 38px; height: 38px; font-size: 1.3rem; cursor: pointer; color: #fff; flex: 0 0 auto; }
+.close { border: 0; background: rgba(255, 255, 255, 0.18); border-radius: 50%; width: 32px; height: 32px; font-size: 1.2rem; cursor: pointer; color: #fff; flex: 0 0 auto; }
 .modalBody { padding: 14px 16px 24px; overflow-y: auto; flex: 1 1 auto; min-height: 0; -webkit-overflow-scrolling: touch; background: #f6f8fb; }
 .modalFoot {
-  flex: 0 0 auto; padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  flex: 0 0 auto; padding: 8px 14px calc(10px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--line); background: #fff; display: flex; gap: 8px; justify-content: flex-end;
   box-shadow: 0 -4px 14px rgba(10, 45, 74, 0.06);
 }
-.btnWide { flex: 1; padding: 13px 16px; font-size: 0.95rem; }
+.btnWide { flex: 1; padding: 11px 16px; font-size: 0.95rem; }
 
 @media (min-width: 720px) {
   .overlay { align-items: center; }
@@ -200,40 +200,42 @@
 .statusBtn:disabled { cursor: default; }
 .statusBtnOn { background: var(--ink); color: #fff; border-color: var(--ink); }
 
-/* ── lead form: sections, chips, slots ── */
-.fSection { background: #fff; border: 1.5px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
-.fSectionTitle { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
-.pillWrap { display: flex; flex-wrap: wrap; gap: 8px; }
-.optPill {
-  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  min-height: 44px; padding: 8px 14px; border-radius: 12px; border: 1.5px solid var(--line);
-  background: #fff; color: var(--ink); font-weight: 700; font-size: 0.85rem; cursor: pointer; font-family: inherit;
-  transition: background 0.12s, border-color 0.12s, transform 0.08s;
+/* ── lead form: compact rows, small chips, slot chips ── */
+.cRow { margin-bottom: 9px; }
+.cLabel { font-size: 0.64rem; font-weight: 800; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); margin: 0 0 4px 2px; }
+.twoCol { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.chipLine { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mini {
+  min-height: 34px; padding: 6px 11px; border-radius: 999px; border: 1.5px solid var(--line);
+  background: #fff; color: var(--ink); font-weight: 700; font-size: 0.8rem; cursor: pointer;
+  font-family: inherit; white-space: nowrap; transition: background 0.1s, border-color 0.1s;
 }
-.optPill small { font-size: 0.68rem; font-weight: 600; opacity: 0.75; }
-.optPill:active { transform: scale(0.97); }
-.optPillOn { background: var(--ink); color: #fff; border-color: var(--ink); }
-.slotGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
-.slot {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  min-height: 54px; padding: 8px 6px; border-radius: 12px; border: 1.5px solid var(--line);
-  background: #f8fafc; color: var(--ink); cursor: pointer; font-family: inherit; font-size: 0.85rem;
-}
-.slot small { font-size: 0.68rem; color: var(--muted); font-weight: 600; }
-.slotOn { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 3px 10px rgba(29, 111, 164, 0.3); }
-.slotOn small { color: rgba(255, 255, 255, 0.85); }
-.flexBox { margin-top: 10px; padding: 8px 10px; background: #f8fafc; border-radius: 10px; }
-.stepRow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.stepper { display: flex; flex-direction: column; gap: 6px; }
-.stepLabel { font-size: 0.8rem; font-weight: 700; }
-.stepCtl { display: flex; align-items: center; border: 1.5px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
-.stepCtl button { width: 44px; height: 44px; border: 0; background: #f1f5f9; font-size: 1.3rem; font-weight: 700; cursor: pointer; color: var(--ink); flex: 0 0 auto; }
+.mini:active { transform: scale(0.97); }
+.miniOn { background: var(--brand); border-color: var(--brand); color: #fff; }
+.dateIn { flex: 1 1 130px; min-width: 120px; width: auto; padding: 6px 10px; min-height: 34px; }
+.tinyIn { width: 62px; padding: 5px 8px; }
+.flexLine { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 6px; font-size: 0.8rem; }
+.stepCtl { display: flex; align-items: center; border: 1.5px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
+.stepCtl button { width: 38px; height: 40px; border: 0; background: #f1f5f9; font-size: 1.2rem; font-weight: 700; cursor: pointer; color: var(--ink); flex: 0 0 auto; }
 .stepCtl button:disabled { opacity: 0.4; }
-.stepCtl input { flex: 1; min-width: 0; width: 100%; border: 0; text-align: center; font-size: 1rem; font-weight: 700; padding: 8px 0; outline: none; background: transparent; color: var(--ink); -moz-appearance: textfield; }
-.stepCtl input::-webkit-outer-spin-button, .stepCtl input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.moreToggle { width: 100%; padding: 12px; border: 1.5px dashed #b8c7d6; border-radius: 12px; background: transparent; color: var(--brand); font-weight: 700; cursor: pointer; font-family: inherit; margin-bottom: 10px; }
-.moreBox { margin-top: 0; }
-.modal .input, .modal .textarea, .modal .select { font-size: 16px; } /* 16px stops iOS zooming on focus */
+.stepMid { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; line-height: 1.05; }
+.stepMid input { width: 100%; border: 0; text-align: center; font-size: 1rem; font-weight: 800; padding: 3px 0 0; outline: none; background: transparent; color: var(--ink); -moz-appearance: textfield; }
+.stepMid input::-webkit-outer-spin-button, .stepMid input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.stepMid span { font-size: 0.62rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; padding-bottom: 3px; }
+.moreToggle { width: 100%; padding: 9px; border: 1.5px dashed #b8c7d6; border-radius: 10px; background: transparent; color: var(--brand); font-weight: 700; font-size: 0.82rem; cursor: pointer; font-family: inherit; margin: 2px 0 10px; }
+/* compact fields inside the sheet; 16px keeps iOS from zooming on focus */
+.modal .input, .modal .select, .modal .textarea { font-size: 16px; padding: 8px 10px; border-radius: 10px; min-height: 40px; }
+.modal .textarea { min-height: 52px; }
+.modalBody { padding: 10px 14px 14px; }
+
+/* ── slot picker: one row, ‹ slot › ── */
+.slotBar { display: flex; align-items: stretch; border: 1.5px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
+.slotBar > button { width: 46px; border: 0; background: #f1f5f9; font-size: 1.5rem; line-height: 1; font-weight: 700; color: var(--ink); cursor: pointer; flex: 0 0 auto; }
+.slotBar > button:disabled { opacity: 0.35; cursor: default; }
+.slotBar > button:active:not(:disabled) { background: #e2e8f0; }
+.slotMid { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 8px; position: relative; color: var(--muted); }
+.slotMidOn { background: #e8f3fb; color: var(--brand); }
+.slotMid select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; outline: none; font-family: inherit; font-size: 16px; font-weight: 800; color: inherit; text-align: center; text-align-last: center; padding: 10px 0; min-width: 0; flex: 1; cursor: pointer; }
 
 /* ── lead list: one rounded panel, rows split by lines ── */
 .leadList { background: #fff; border: 1.5px solid var(--line); border-radius: 16px; overflow: hidden; }
@@ -246,7 +248,6 @@
 .leadYacht { color: var(--muted); font-size: 0.88rem; margin-top: 3px; }
 .leadMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 8px; font-size: 0.84rem; color: var(--muted); }
 .leadMeta strong { color: var(--ink); font-weight: 600; }
-.leadMeta .sep { opacity: 0.5; }
 .statusPill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid; border-radius: 999px; padding: 4px 11px; font-size: 0.8rem; font-weight: 600; white-space: nowrap; flex: 0 0 auto; }
 .statusDot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .leadActions { display: flex; gap: 6px; margin-top: 10px; }

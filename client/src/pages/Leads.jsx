@@ -286,7 +286,7 @@ export default function Leads() {
                     {l.preferredDate && <span><strong>{bookingText(l)}</strong></span>}
                     {quote && <span>Quoted {inr(quote.amount)}</span>}
                     {due && <span className={`${styles.dueText} ${DUE_CLASS[due.tone]}`}>{due.text}</span>}
-                    {l.source && <span>· {l.source}</span>}
+                    {/* {l.source && <span>· {l.source}</span>} */}
                   </div>
                   {open && (
                     <div className={styles.leadActions}>

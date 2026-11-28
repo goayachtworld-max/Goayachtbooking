@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { buildSlotsForYacht } from "../../utils/buildSlotsForYacht";
 import toast from "react-hot-toast";
 import styles from "../../styles/Leads.module.css";
 import {
@@ -15,43 +14,100 @@ import {
   addDaysYmd,
   todayIST,
   followUpYmd,
-  formatYmd,
-  formatTime12,
+  // formatYmd, // needed again when the flexible-dates UI is turned back on
   errorMessage,
 } from "./leadConstants";
 
-// Used when no yacht is picked yet (or a yacht has no slot setup)
-const TIME_PRESETS = [
-  { time: "09:00", label: "Morning", icon: "🌅" },
-  { time: "13:00", label: "Afternoon", icon: "☀️" },
-  { time: "17:30", label: "Sunset", icon: "🌇" },
-  { time: "19:30", label: "Evening", icon: "🌃" },
-  { time: "21:30", label: "Night", icon: "🌙" },
-];
+// Fixed 2-hour slots, 6 am to midnight (change START_HOUR / END_HOUR / STEP to adjust)
+const START_HOUR = 6;
+const END_HOUR = 24;
+const STEP = 2;
+const hh = (h) => `${String(h % 24).padStart(2, "0")}:00`;
+const SLOTS = [];
+for (let h = START_HOUR; h < END_HOUR; h += STEP) SLOTS.push({ start: hh(h), end: hh(h + STEP) });
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const dowOf = (ymd) => DOW[new Date(`${ymd}T00:00:00Z`).getUTCDay()];
 
+/** "14:00","16:00" -> "2:00 – 4:00 pm" ; "11:00","13:00" -> "11:00 am – 1:00 pm" */
+const part = (t) => {
+  const [h, m] = t.split(":").map(Number);
+  return { txt: `${h % 12 || 12}:${String(m).padStart(2, "0")}`, ap: h >= 12 ? "pm" : "am" };
+};
+const slotLabel = (start, end) => {
+  const a = part(start);
+  if (!end) return `${a.txt} ${a.ap}`;
+  const b = part(end);
+  return a.ap === b.ap ? `${a.txt} – ${b.txt} ${b.ap}` : `${a.txt} ${a.ap} – ${b.txt} ${b.ap}`;
+};
+
 function Stepper({ label, value, onChange, max = 500 }) {
   const n = Number(value) || 0;
   return (
-    <div className={styles.stepper}>
-      <span className={styles.stepLabel}>{label}</span>
-      <div className={styles.stepCtl}>
-        <button type="button" aria-label={`Fewer ${label}`} disabled={n <= 0} onClick={() => onChange(String(Math.max(0, n - 1)))}>−</button>
+    <div className={styles.stepCtl} aria-label={label}>
+      <button type="button" aria-label={`Fewer ${label}`} disabled={n <= 0} onClick={() => onChange(String(Math.max(0, n - 1)))}>−</button>
+      <div className={styles.stepMid}>
         <input type="number" min="0" max={max} inputMode="numeric" value={value} placeholder="0" onChange={(e) => onChange(e.target.value)} />
-        <button type="button" aria-label={`More ${label}`} onClick={() => onChange(String(Math.min(max, n + 1)))}>+</button>
+        <span>{label}</span>
       </div>
+      <button type="button" aria-label={`More ${label}`} onClick={() => onChange(String(Math.min(max, n + 1)))}>+</button>
     </div>
   );
 }
 
-function Section({ icon, title, children }) {
+function Row({ label, children }) {
   return (
-    <section className={styles.fSection}>
-      <h4 className={styles.fSectionTitle}><span aria-hidden="true">{icon}</span> {title}</h4>
+    <div className={styles.cRow}>
+      <div className={styles.cLabel}>{label}</div>
       {children}
-    </section>
+    </div>
+  );
+}
+
+/** One compact row:  ‹  [ 2:00 – 4:00 pm ▾ ]  ›  with a "Custom time" option that shows a time box */
+function SlotPicker({ value, onChange }) {
+  const [customOn, setCustomOn] = useState(false);
+  const idx = SLOTS.findIndex((x) => x.start === value);
+  const isCustom = customOn || (!!value && idx === -1); // an older / custom time counts as custom
+  const go = (d) => {
+    const next = idx === -1 ? (d > 0 ? 0 : SLOTS.length - 1) : idx + d;
+    if (next >= 0 && next < SLOTS.length) {
+      setCustomOn(false);
+      onChange(SLOTS[next].start);
+    }
+  };
+  const pick = (v) => {
+    if (v === "custom") {
+      setCustomOn(true);
+      if (idx !== -1) onChange(""); // a stock slot no longer applies
+    } else {
+      setCustomOn(false);
+      onChange(v);
+    }
+  };
+  return (
+    <>
+      <div className={styles.slotBar}>
+        <button type="button" aria-label="Earlier slot" disabled={idx === 0} onClick={() => go(-1)}>‹</button>
+        <label className={`${styles.slotMid} ${value ? styles.slotMidOn : ""}`}>
+          <span aria-hidden="true">🕒</span>
+          <select aria-label="Time slot" value={isCustom ? "custom" : value} onChange={(e) => pick(e.target.value)}>
+            <option value="">Any time</option>
+            {SLOTS.map((x) => (
+              <option key={x.start} value={x.start}>{slotLabel(x.start, x.end)}</option>
+            ))}
+            <option value="custom">{isCustom && value ? `Custom · ${slotLabel(value, "")}` : "Custom time…"}</option>
+          </select>
+        </label>
+        <button type="button" aria-label="Later slot" disabled={idx === SLOTS.length - 1} onClick={() => go(1)}>›</button>
+      </div>
+      {isCustom && (
+        <div className={styles.flexLine} style={{ marginTop: 6 }}>
+          <span>Start time</span>
+          <input className={`${styles.input} ${styles.dateIn}`} type="time" aria-label="Custom start time" value={value} onChange={(e) => onChange(e.target.value)} />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -71,7 +127,7 @@ const blank = (companyId) => ({
   bookingTime: "",
   flexible: false,
   flexibleDays: "3",
-  source: "WhatsApp",
+  source: "", // none by default
   yachtPreference: "",
   packageInterest: "",
   altPhone: "",
@@ -94,7 +150,7 @@ const fromLead = (l) => ({
   bookingTime: l.bookingTime || "",
   flexible: !!l.flexible,
   flexibleDays: String(l.flexibleDays || 3),
-  source: l.source || "Other",
+  source: l.source || "",
   yachtPreference: l.yachtPreference || "",
   packageInterest: l.packageInterest || "",
   altPhone: l.altPhone || "",
@@ -116,6 +172,7 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
   const [showMore, setShowMore] = useState(
     editing && !!(lead.preferredDate || lead.altPhone || lead.email || lead.packageInterest || lead.yachtPreference)
   );
+  const followUpTouched = useRef(editing); // once the user sets/clears it, stop auto-filling
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [dupWarn, setDupWarn] = useState("");
@@ -149,16 +206,24 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
     return cid ? all.filter((y) => String(y.company) === String(cid)) : all;
   }, [meta, form.company, editing, lead]);
 
-  const selectedYacht = useMemo(
-    () => yachts.find((y) => String(y._id) === String(form.yachtPreference)),
-    [yachts, form.yachtPreference]
-  );
-  const slots = useMemo(() => (selectedYacht ? buildSlotsForYacht(selectedYacht) : []), [selectedYacht]);
-  const slotValues = slots.map((x) => x.start);
-  const customTime = !!form.bookingTime && !slotValues.includes(form.bookingTime) && !TIME_PRESETS.some((t) => t.time === form.bookingTime);
-  const [showCustomTime, setShowCustomTime] = useState(false);
-
   const today = todayIST();
+
+  // Default follow-up: the day before the booking date, or today if the booking is today/tomorrow
+  const autoFollowUp = (bookingYmd) => {
+    if (!bookingYmd) return "";
+    const dayBefore = addDaysYmd(bookingYmd, -1);
+    return dayBefore < today ? today : dayBefore;
+  };
+  const setBookingDate = (ymd) =>
+    setForm((f) => ({
+      ...f,
+      preferredDate: ymd,
+      nextFollowUp: followUpTouched.current ? f.nextFollowUp : autoFollowUp(ymd),
+    }));
+  const setFollowUp = (ymd) => {
+    followUpTouched.current = true;
+    setForm((f) => ({ ...f, nextFollowUp: ymd }));
+  };
   const quickDates = useMemo(() => {
     const list = [
       { ymd: today, label: "Today" },
@@ -173,6 +238,8 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
     return list;
   }, [today]);
 
+  // Flexible-dates range text — hidden together with the flexible UI for now
+  /*
   const range = useMemo(() => {
     if (!form.preferredDate || !form.flexible) return "";
     const d = Math.max(0, Math.min(30, parseInt(form.flexibleDays, 10) || 0));
@@ -180,11 +247,14 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
     return `${formatYmd(addDaysYmd(form.preferredDate, -d), false)} – ${formatYmd(addDaysYmd(form.preferredDate, d))}`;
   }, [form.preferredDate, form.flexible, form.flexibleDays]);
 
+  */
+
   const clear = () => {
     setForm(blank(companies.length === 1 ? companies[0]._id : form.company));
     setError("");
     setDupWarn("");
     initialFollowUp.current = "";
+    followUpTouched.current = false;
     phoneRef.current?.focus();
   };
 
@@ -231,7 +301,7 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
       bookingTime: form.bookingTime || null,
       flexible: !!form.preferredDate && form.flexible,
       flexibleDays: form.preferredDate && form.flexible ? Number(form.flexibleDays) || 0 : 0,
-      source: form.source,
+      ...(form.source ? { source: form.source } : {}),
       yachtPreference: form.yachtPreference || null,
       packageInterest: form.packageInterest,
       altPhone: form.altPhone,
@@ -257,219 +327,156 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
     }
   };
 
-  const pill = (active) => `${styles.optPill} ${active ? styles.optPillOn : ""}`;
-
   const sheet = (
     <div className={styles.overlay} role="dialog" aria-modal="true" onMouseDown={(e) => e.target === e.currentTarget && !saving && onClose()}>
       <form className={styles.modal} onSubmit={submit}>
         <div className={styles.modalHead}>
-          <div>
-            <h3 className={styles.modalTitle}>{editing ? "Edit lead" : "Capture lead"}</h3>
-            <p className={styles.modalSub}>{editing ? "Update the details below" : "Takes under a minute"}</p>
-          </div>
+          <h3 className={styles.modalTitle}>{editing ? "Edit lead" : "Capture lead"}</h3>
           <button type="button" className={styles.close} onClick={onClose} disabled={saving} aria-label="Close">×</button>
         </div>
 
         <div className={styles.modalBody}>
           {!editing && multiCompany && (
-            <Section icon="🏢" title="Company">
-              <div className={styles.pillWrap}>
-                {companies.map((c) => (
-                  <button key={c._id} type="button" className={pill(form.company === c._id)} onClick={() => setForm((f) => ({ ...f, company: c._id, yachtPreference: "" }))}>
-                    {c.name}
-                  </button>
-                ))}
-              </div>
-            </Section>
+            <Row label="Company">
+              <select className={styles.select} value={form.company} onChange={(e) => setForm((f) => ({ ...f, company: e.target.value, yachtPreference: "", bookingTime: "" }))} required>
+                <option value="">Choose a company…</option>
+                {companies.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+              </select>
+            </Row>
           )}
 
-          {/* ── 1. WHEN & WHICH YACHT ── */}
-          <Section icon="⛵" title="Yacht">
-            {yachts.length === 0 ? (
-              <p className={styles.hint}>{multiCompany && !form.company ? "Choose a company to see its yachts" : "No yachts found"}</p>
-            ) : (
-              <div className={styles.pillWrap}>
-                <button type="button" className={pill(!form.yachtPreference)} onClick={() => setForm((f) => ({ ...f, yachtPreference: "", bookingTime: "" }))}>
-                  Any yacht
-                </button>
-                {yachts.map((y) => (
-                  <button key={y._id} type="button" className={pill(form.yachtPreference === y._id)} onClick={() => setForm((f) => ({ ...f, yachtPreference: y._id, bookingTime: "" }))}>
-                    {y.name}
-                  </button>
-                ))}
-              </div>
-            )}
-          </Section>
+          {/* 1. Name (+ phone, which is required) */}
+          <Row label="Name & phone">
+            <div className={styles.twoCol}>
+              <input className={styles.input} value={form.customerName} onChange={set("customerName")} maxLength={100} placeholder="Name" autoComplete="off" />
+              <input ref={phoneRef} className={styles.input} type="tel" inputMode="tel" value={form.phone} onChange={set("phone")} onBlur={checkDuplicate} placeholder="Phone *" required />
+            </div>
+            {dupWarn && <div className={styles.warnText} style={{ marginTop: 6 }}>{dupWarn}</div>}
+          </Row>
 
-          <Section icon="📅" title="Booking date">
-            <div className={styles.pillWrap}>
+          {/* 2. Date */}
+          <Row label="Date">
+            <div className={styles.chipLine}>
               {quickDates.map((d) => (
-                <button key={d.ymd} type="button" className={pill(form.preferredDate === d.ymd)} onClick={() => setForm((f) => ({ ...f, preferredDate: d.ymd }))}>
-                  <strong>{d.label}</strong>
-                  <small>{formatYmd(d.ymd, false)}</small>
+                <button key={d.ymd} type="button" className={`${styles.mini} ${form.preferredDate === d.ymd ? styles.miniOn : ""}`} onClick={() => setBookingDate(d.ymd)}>
+                  {d.label}
                 </button>
               ))}
+              <input
+                className={`${styles.input} ${styles.dateIn}`}
+                type="date"
+                aria-label="Pick a date"
+                min={editing ? undefined : today}
+                value={form.preferredDate}
+                onChange={(e) => setBookingDate(e.target.value)}
+              />
             </div>
-            <input
-              className={styles.input}
-              style={{ marginTop: 8 }}
-              type="date"
-              aria-label="Pick another date"
-              min={editing ? undefined : today}
-              value={form.preferredDate}
-              onChange={set("preferredDate")}
-            />
+            {/* Flexible dates — hidden for now
             {form.preferredDate && (
-              <div className={styles.flexBox}>
+              <div className={styles.flexLine}>
                 <label className={styles.check}>
-                  <input type="checkbox" checked={form.flexible} onChange={set("flexible")} />
-                  Dates are flexible
+                  <input type="checkbox" checked={form.flexible} onChange={set("flexible")} /> Flexible
                 </label>
                 {form.flexible && (
-                  <div className={styles.row} style={{ marginTop: 6, flexWrap: "wrap" }}>
+                  <>
                     <span>±</span>
-                    <input className={styles.input} style={{ width: 80 }} type="number" min="1" max="30" value={form.flexibleDays} onChange={set("flexibleDays")} />
+                    <input className={`${styles.input} ${styles.tinyIn}`} type="number" min="1" max="30" value={form.flexibleDays} onChange={set("flexibleDays")} />
                     <span>days</span>
-                    {range && <span className={styles.hint}>→ {range}</span>}
-                  </div>
+                    {range && <span className={styles.hint}>{range}</span>}
+                  </>
                 )}
               </div>
             )}
-          </Section>
+            */}
+          </Row>
 
-          <Section icon="🕒" title="Booking time">
-            {slots.length > 0 ? (
-              <>
-                <p className={styles.hint} style={{ margin: "0 0 8px" }}>{selectedYacht.name} slots — tap one</p>
-                <div className={styles.slotGrid}>
-                  {slots.map((sl) => (
-                    <button key={sl.start} type="button" className={`${styles.slot} ${form.bookingTime === sl.start ? styles.slotOn : ""}`} onClick={() => setForm((f) => ({ ...f, bookingTime: f.bookingTime === sl.start ? "" : sl.start }))}>
-                      <strong>{formatTime12(sl.start)}</strong>
-                      <small>to {formatTime12(sl.end)}</small>
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <div className={styles.slotGrid}>
-                {TIME_PRESETS.map((t) => (
-                  <button key={t.time} type="button" className={`${styles.slot} ${form.bookingTime === t.time ? styles.slotOn : ""}`} onClick={() => setForm((f) => ({ ...f, bookingTime: f.bookingTime === t.time ? "" : t.time }))}>
-                    <strong>{t.icon} {t.label}</strong>
-                    <small>{formatTime12(t.time)}</small>
-                  </button>
-                ))}
-              </div>
-            )}
-            <div className={styles.row} style={{ marginTop: 8, flexWrap: "wrap" }}>
-              <button type="button" className={`${styles.btn} ${styles.btnGhost} ${styles.btnSmall}`} onClick={() => setShowCustomTime((v) => !v)}>
-                {showCustomTime || customTime ? "Hide custom time" : "Other time"}
-              </button>
-              {form.bookingTime && (
-                <button type="button" className={`${styles.btn} ${styles.btnGhost} ${styles.btnSmall}`} onClick={() => setForm((f) => ({ ...f, bookingTime: "" }))}>
-                  Clear time
-                </button>
-              )}
-              {form.bookingTime && <span className={styles.hint}>Selected: <strong>{formatTime12(form.bookingTime)}</strong></span>}
-            </div>
-            {(showCustomTime || customTime) && (
-              <input className={styles.input} style={{ marginTop: 8, maxWidth: 200 }} type="time" aria-label="Custom time" value={form.bookingTime} onChange={set("bookingTime")} />
-            )}
-          </Section>
+          {/* 3. Time, as slots */}
+          <Row label="Time slot">
+            <SlotPicker value={form.bookingTime} onChange={(v) => setForm((f) => ({ ...f, bookingTime: v }))} />
+          </Row>
 
-          {/* ── 2. WHO ── */}
-          <Section icon="📞" title="Customer">
-            <div className={styles.formGrid}>
-              <div className={styles.field}>
-                <label className={styles.label}>Phone number *</label>
-                <input ref={phoneRef} className={styles.input} type="tel" inputMode="tel" value={form.phone} onChange={set("phone")} onBlur={checkDuplicate} placeholder="98765 43210" required />
-              </div>
-              <div className={styles.field}>
-                <label className={styles.label}>Name</label>
-                <input className={styles.input} value={form.customerName} onChange={set("customerName")} maxLength={100} placeholder="Optional" />
-              </div>
-              {dupWarn && <div className={`${styles.warnText} ${styles.span2}`}>{dupWarn}</div>}
-            </div>
-          </Section>
+          {/* 4. Yacht */}
+          <Row label="Yacht">
+            <select
+              className={styles.select}
+              aria-label="Yacht"
+              value={form.yachtPreference}
+              onChange={(e) => setForm((f) => ({ ...f, yachtPreference: e.target.value }))}
+            >
+              <option value="">Any yacht</option>
+              {yachts.map((y) => <option key={y._id} value={y._id}>{y.name}</option>)}
+            </select>
+          </Row>
 
-          <Section icon="👥" title="Guests">
-            <div className={styles.stepRow}>
+          {/* 5. Guests */}
+          <Row label="Guests">
+            <div className={styles.twoCol}>
               <Stepper label="Adults" value={form.adults} onChange={(v) => setForm((f) => ({ ...f, adults: v }))} />
               <Stepper label="Kids" value={form.kids} onChange={(v) => setForm((f) => ({ ...f, kids: v }))} />
             </div>
-          </Section>
+          </Row>
 
-          <Section icon="💰" title="Budget (₹)">
-            <div className={styles.formGrid}>
+          {/* 6. Budget */}
+          <Row label="Budget (₹)">
+            <div className={styles.twoCol}>
               <input className={styles.input} type="number" min="0" inputMode="numeric" aria-label="Budget from" value={form.budgetMin} onChange={set("budgetMin")} placeholder="From" />
               <input className={styles.input} type="number" min="0" inputMode="numeric" aria-label="Budget up to" value={form.budgetMax} onChange={set("budgetMax")} placeholder="Up to" />
             </div>
-          </Section>
+          </Row>
 
-          <Section icon="🎉" title="Occasion">
-            <div className={styles.pillWrap}>
-              {OCCASIONS.map((o) => (
-                <button key={o} type="button" className={pill(form.occasion === o)} onClick={() => setForm((f) => ({ ...f, occasion: f.occasion === o ? "" : o }))}>
-                  {o}
-                </button>
+          {/* 7. Note */}
+          <Row label="Note">
+            <textarea className={styles.textarea} rows={2} style={{ minHeight: 52 }} value={form.requirements} onChange={set("requirements")} maxLength={1000} placeholder="Anything worth remembering" />
+          </Row>
+
+          {/* Follow-up — optional */}
+          <Row label="Follow-up (optional) · auto: day before booking">
+            <div className={styles.chipLine}>
+              {[["Today", 0], ["Tomorrow", 1], ["3 days", 3], ["1 week", 7]].map(([label, d]) => (
+                <button key={label} type="button" className={`${styles.mini} ${form.nextFollowUp === addDaysYmd(today, d) ? styles.miniOn : ""}`} onClick={() => setFollowUp(addDaysYmd(today, d))}>{label}</button>
               ))}
+              {form.nextFollowUp && (
+                <button type="button" className={styles.mini} onClick={() => setFollowUp("")}>None</button>
+              )}
+              <input className={`${styles.input} ${styles.dateIn}`} type="date" aria-label="Follow-up date" min={today} value={form.nextFollowUp} onChange={(e) => setFollowUp(e.target.value)} />
             </div>
-            {form.occasion === "Other" && (
-              <input className={styles.input} style={{ marginTop: 8 }} value={form.occasionOther} onChange={set("occasionOther")} maxLength={100} placeholder="Describe the occasion" />
-            )}
-          </Section>
+          </Row>
 
-          <Section icon="📝" title="Note">
-            <textarea className={styles.textarea} style={{ minHeight: 70 }} value={form.requirements} onChange={set("requirements")} maxLength={1000} placeholder="Anything worth remembering" />
-          </Section>
-
+          {/* 8. Everything else */}
           <button type="button" className={styles.moreToggle} onClick={() => setShowMore((v) => !v)} aria-expanded={showMore}>
-            {showMore ? "Hide extra details ▲" : "Source, follow-up & more ▼"}
+            {showMore ? "Less ▲" : "More: occasion, source, follow-up… ▼"}
           </button>
 
           {showMore && (
-            <div className={styles.moreBox}>
-              <Section icon="📣" title="Source">
-                <div className={styles.pillWrap}>
-                  {SOURCES.map((s2) => (
-                    <button key={s2} type="button" className={pill(form.source === s2)} onClick={() => setForm((f) => ({ ...f, source: s2 }))}>{s2}</button>
+            <>
+              <Row label="Occasion">
+                <div className={styles.chipLine}>
+                  {OCCASIONS.map((o) => (
+                    <button key={o} type="button" className={`${styles.mini} ${form.occasion === o ? styles.miniOn : ""}`} onClick={() => setForm((f) => ({ ...f, occasion: f.occasion === o ? "" : o }))}>{o}</button>
                   ))}
                 </div>
-              </Section>
-
-              <Section icon="⏰" title="Next follow-up">
-                <div className={styles.pillWrap}>
-                  {[["Tomorrow", 1], ["In 2 days", 2], ["In 3 days", 3], ["In 1 week", 7]].map(([label, d]) => (
-                    <button key={label} type="button" className={pill(form.nextFollowUp === addDaysYmd(today, d))} onClick={() => setForm((f) => ({ ...f, nextFollowUp: addDaysYmd(today, d) }))}>
-                      {label}
-                    </button>
+                {form.occasion === "Other" && (
+                  <input className={styles.input} style={{ marginTop: 6 }} value={form.occasionOther} onChange={set("occasionOther")} maxLength={100} placeholder="Describe the occasion" />
+                )}
+              </Row>
+              <Row label="Source">
+                <div className={styles.chipLine}>
+                  {SOURCES.map((x) => (
+                    <button key={x} type="button" className={`${styles.mini} ${form.source === x ? styles.miniOn : ""}`} onClick={() => setForm((f) => ({ ...f, source: f.source === x ? "" : x }))}>{x}</button>
                   ))}
-                  {form.nextFollowUp && (
-                    <button type="button" className={pill(false)} onClick={() => setForm((f) => ({ ...f, nextFollowUp: "" }))}>No reminder</button>
-                  )}
                 </div>
-                <input className={styles.input} style={{ marginTop: 8, maxWidth: 220 }} type="date" aria-label="Follow-up date" min={today} value={form.nextFollowUp} onChange={set("nextFollowUp")} />
-              </Section>
-
-              <Section icon="📦" title="Other details">
-                <div className={styles.formGrid}>
-                  <div className={`${styles.field} ${styles.span2}`}>
-                    <label className={styles.label}>Package</label>
-                    <input className={styles.input} value={form.packageInterest} onChange={set("packageInterest")} maxLength={200} placeholder="e.g. Birthday celebration" />
-                  </div>
-                  <div className={styles.field}>
-                    <label className={styles.label}>Alternate phone</label>
-                    <input className={styles.input} type="tel" inputMode="tel" value={form.altPhone} onChange={set("altPhone")} />
-                  </div>
-                  <div className={styles.field}>
-                    <label className={styles.label}>Email</label>
-                    <input className={styles.input} type="email" value={form.email} onChange={set("email")} />
-                  </div>
+              </Row>
+              <Row label="Package & contact">
+                <input className={styles.input} value={form.packageInterest} onChange={set("packageInterest")} maxLength={200} placeholder="Package (e.g. Birthday celebration)" />
+                <div className={styles.twoCol} style={{ marginTop: 6 }}>
+                  <input className={styles.input} type="tel" inputMode="tel" value={form.altPhone} onChange={set("altPhone")} placeholder="Alternate phone" />
+                  <input className={styles.input} type="email" value={form.email} onChange={set("email")} placeholder="Email" />
                 </div>
-              </Section>
-            </div>
+              </Row>
+            </>
           )}
 
-          {error && <div className={styles.errorText} style={{ marginTop: 12 }}>{error}</div>}
+          {error && <div className={styles.errorText} style={{ marginTop: 8 }}>{error}</div>}
         </div>
 
         <div className={styles.modalFoot}>
