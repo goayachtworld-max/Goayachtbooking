@@ -258,20 +258,12 @@ select.fInp { cursor: pointer; }
 .fChip:hover { border-color: #475569; background: #f1f5f9; }
 .fChipOn, .fChipOn:hover { background: #1d6fa4; border-color: #1d6fa4; color: #fff; }
 
-/* time slot: ‹ slot › and the custom Start / End box */
-.slotBar { display: flex; align-items: stretch; border: 2px solid #94a3b8; border-radius: 9px; overflow: hidden; background: #fff; }
-.slotBar > button { width: 42px; border: 0; background: #f1f5f9; font-size: 1.4rem; line-height: 1; font-weight: 700; color: #0f172a; cursor: pointer; flex: 0 0 auto; }
-.slotBar > button:disabled { opacity: 0.35; cursor: default; }
-.slotBar > button:active:not(:disabled) { background: #e2e8f0; }
-.slotMid { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 6px; position: relative; color: #64748b; }
-.slotMidOn { background: #e8f3fb; color: #1d6fa4; }
-.slotMid select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; outline: none; font-family: inherit; font-size: 15px; font-weight: 700; color: inherit; text-align: center; text-align-last: center; padding: 11px 0; min-width: 0; flex: 1; cursor: pointer; }
-.customBox { margin-top: 8px; padding: 10px; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 10px; }
-.hm { display: flex; align-items: center; gap: 4px; }
-.hmSel { padding: 8px 6px; font-size: 14px; font-weight: 600; }
-.hm .hmSel:first-child { flex: 1.4; min-width: 0; }
-.hm .hmSel:last-child { flex: 1; min-width: 0; }
-.hmColon { font-weight: 800; color: #475569; }
+/* custom time (same pattern as Create Booking) */
+.fNote { font-size: 10px; color: #94a3b8; font-weight: 400; margin-left: 6px; }
+.fCustomHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.fEditBtn { font-size: 11px; padding: 2px 10px; border-radius: 6px; border: 1.5px solid #1d6fa4; background: #eef4fb; color: #1d6fa4; cursor: pointer; font-weight: 600; font-family: inherit; }
+.fEditBtnOn { border-color: #dc2626; background: #fef2f2; color: #dc2626; }
+.fLblErr { color: #dc2626; }
 .fHint { font-size: 12px; color: #64748b; margin-top: 6px; font-weight: 600; }
 .fErrMsg { font-size: 12px; color: #dc2626; margin-top: 6px; font-weight: 700; }
 .fWarnMsg { font-size: 12px; color: #d97706; margin-top: 5px; font-weight: 700; }
@@ -314,10 +306,7 @@ select.fInp { cursor: pointer; }
   .fF { margin-bottom: 10px; }
   .fLbl { font-size: 11px; margin-bottom: 3px; }
   .fInp { padding: 8px 10px; font-size: 16px; border-width: 1.5px; border-radius: 8px; } /* 16px stops iOS zooming on focus */
-  .hmSel { font-size: 15px; padding: 7px 4px; }
   .fChip { padding: 6px 11px; font-size: 12px; border-width: 1.5px; }
-  .slotBar { border-width: 1.5px; border-radius: 8px; }
-  .slotMid select { font-size: 16px; padding: 9px 0; }
   .stepCtl { border-width: 1.5px; border-radius: 8px; }
   .stepCtl button { height: 38px; }
   .fSum { padding: 8px 10px; gap: 5px; border-radius: 10px; overflow-x: auto; flex-wrap: nowrap; margin-bottom: 10px; }

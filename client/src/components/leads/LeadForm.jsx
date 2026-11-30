@@ -20,29 +20,20 @@ import {
   errorMessage,
 } from "./leadConstants";
 
-/* ───────────── time helpers ───────────── */
+/* ───────────── time helpers (same format as Create Booking) ───────────── */
 const toMin = (t) => {
   if (!t) return NaN;
   const [h, m] = t.split(":").map(Number);
   return h * 60 + m;
 };
-const part = (t) => {
-  const [h, m] = t.split(":").map(Number);
-  return { txt: `${h % 12 || 12}:${String(m).padStart(2, "0")}`, ap: h >= 12 ? "pm" : "am" };
+const minToHHMM = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const to12 = (t) => {
+  if (!t) return "";
+  const [h0, m] = t.split(":").map(Number);
+  const h = h0 % 24;
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
 };
-/** "14:00","16:00" -> "2:00 – 4:00 pm" ; "11:00","13:00" -> "11:00 am – 1:00 pm" */
-const slotLabel = (start, end) => {
-  const a = part(start);
-  if (!end) return `${a.txt} ${a.ap}`;
-  const b = part(end);
-  return a.ap === b.ap ? `${a.txt} – ${b.txt} ${b.ap}` : `${a.txt} ${a.ap} – ${b.txt} ${b.ap}`;
-};
-const hourLabel = (h) => `${h % 12 || 12} ${h % 24 >= 12 ? "pm" : "am"}`;
-const durationText = (mins) => {
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return `${h ? `${h} hr` : ""}${h && m ? " " : ""}${m ? `${m} min` : ""}`;
-};
+const endMinutes = (t) => (toMin(t) || 1440); // 00:00 as an end time means midnight
 
 // Stock slots: 2-hour blocks from 6 am to midnight, plus two half-hour-offset evening slots
 const START_HOUR = 6;
@@ -53,9 +44,7 @@ const SLOTS = [];
 for (let h = START_HOUR; h < END_HOUR; h += STEP) SLOTS.push({ start: hh(h), end: hh(h + STEP) });
 SLOTS.push({ start: "15:30", end: "17:30" }, { start: "17:30", end: "19:30" });
 SLOTS.sort((a, b) => a.start.localeCompare(b.start));
-
-const MINUTES = ["00", "15", "30", "45"]; // custom times move in quarter hours
-const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const isStock = (s, e) => SLOTS.some((x) => x.start === s && x.end === e);
 
 function Stepper({ label, value, onChange, max = 500 }) {
   const n = Number(value) || 0;
@@ -86,119 +75,6 @@ function Panel({ dot, title, children }) {
       <div className={styles.fSh}><span className={styles.fDot} style={{ background: dot }} />{title}</div>
       {children}
     </div>
-  );
-}
-
-/** Hour + quarter-hour pair:  [ 7 pm ] : [ 15 ]   (short lists — no long scrolling) */
-function HourMin({ value, onChange, fromHour, toHour, allowEmpty, ariaLabel, invalid }) {
-  const m = toMin(value);
-  const hour = Number.isNaN(m) ? "" : Math.floor(m / 60);
-  const min = Number.isNaN(m) ? "00" : String(m % 60).padStart(2, "0");
-  const hours = [];
-  for (let h = fromHour; h <= toHour; h++) hours.push(h);
-  const cls = `${styles.fInp} ${styles.hmSel} ${invalid ? styles.fInpErr : ""}`;
-  return (
-    <div className={styles.hm}>
-      <select className={cls} aria-label={`${ariaLabel} hour`} value={hour === "" ? "" : String(hour)} onChange={(e) => (e.target.value === "" ? onChange("") : onChange(`${String(Number(e.target.value) % 24).padStart(2, "0")}:${min}`))}>
-        {allowEmpty && <option value="">—</option>}
-        {!allowEmpty && hour === "" && <option value="">Hr</option>}
-        {hours.map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
-      </select>
-      <span className={styles.hmColon}>:</span>
-      <select className={cls} aria-label={`${ariaLabel} minutes`} value={min} disabled={hour === ""} onChange={(e) => onChange(`${String(Number(hour) % 24).padStart(2, "0")}:${e.target.value}`)}>
-        {MINUTES.map((x) => <option key={x} value={x}>{x}</option>)}
-      </select>
-    </div>
-  );
-}
-
-/** One row:  ‹  [ 2:00 – 4:00 pm ▾ ]  ›  — arrows step through the slots, "Custom time…" opens Start / End */
-function SlotPicker({ start, end, onChange }) {
-  const [customOn, setCustomOn] = useState(false);
-  const idx = SLOTS.findIndex((x) => x.start === start && x.end === end);
-  const isCustom = customOn || (!!start && idx === -1); // an older / custom time counts as custom
-
-  const go = (d) => {
-    const next = idx === -1 ? (d > 0 ? 0 : SLOTS.length - 1) : idx + d;
-    if (next >= 0 && next < SLOTS.length) {
-      setCustomOn(false);
-      onChange(SLOTS[next].start, SLOTS[next].end);
-    }
-  };
-  const pick = (v) => {
-    if (v === "custom") {
-      setCustomOn(true);
-      if (idx === -1 && !start) onChange("16:00", "18:00"); // a sensible starting point to adjust
-    } else {
-      setCustomOn(false);
-      const slot = SLOTS.find((x) => x.start === v);
-      onChange(slot ? slot.start : "", slot ? slot.end : "");
-    }
-  };
-
-  const sMin = toMin(start);
-  const eMin = toMin(end);
-  const bad = !!end && !!start && eMin <= sMin && eMin !== 0; // 00:00 = midnight, still valid
-  const startHour = Number.isNaN(sMin) ? 6 : Math.floor(sMin / 60);
-  const dur = !!end && !!start && !bad ? (eMin === 0 ? 1440 : eMin) - sMin : 0;
-
-  return (
-    <>
-      <div className={styles.slotBar}>
-        <button type="button" aria-label="Earlier slot" disabled={idx === 0} onClick={() => go(-1)}>‹</button>
-        <label className={`${styles.slotMid} ${start ? styles.slotMidOn : ""}`}>
-          <span aria-hidden="true">🕒</span>
-          <select aria-label="Time slot" value={isCustom ? "custom" : start} onChange={(e) => pick(e.target.value)}>
-            <option value="">Any time</option>
-            {SLOTS.map((x) => (
-              <option key={x.start} value={x.start}>{slotLabel(x.start, x.end)}</option>
-            ))}
-            <option value="custom">{isCustom && start ? `Custom · ${slotLabel(start, end)}` : "Custom time…"}</option>
-          </select>
-        </label>
-        <button type="button" aria-label="Later slot" disabled={idx === SLOTS.length - 1} onClick={() => go(1)}>›</button>
-      </div>
-
-      {isCustom && (
-        <div className={styles.customBox}>
-          <div className={styles.fPair}>
-            <div>
-              <div className={styles.fLblSm}>Start</div>
-              <HourMin
-                ariaLabel="Start"
-                value={start}
-                fromHour={6}
-                toHour={23}
-                invalid={bad}
-                onChange={(v) => {
-                  // keep the end after the start when the start moves
-                  const ns = toMin(v);
-                  const keepEnd = end && !Number.isNaN(ns) && (toMin(end) > ns || toMin(end) === 0);
-                  onChange(v, keepEnd ? end : "");
-                }}
-              />
-            </div>
-            <div>
-              <div className={styles.fLblSm}>End</div>
-              <HourMin
-                ariaLabel="End"
-                value={end}
-                fromHour={startHour}
-                toHour={Math.min(startHour + 8, 24)}
-                allowEmpty
-                invalid={bad}
-                onChange={(v) => onChange(start, v)}
-              />
-            </div>
-          </div>
-          {bad ? (
-            <div className={styles.fErrMsg}>⛔ End time must be after start time.</div>
-          ) : (
-            dur > 0 && <div className={styles.fHint}>Duration: {durationText(dur)}</div>
-          )}
-        </div>
-      )}
-    </>
   );
 }
 
@@ -271,6 +147,12 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
   );
   const nameRef = useRef(null);
 
+  // Custom time works like Create Booking: pick a slot, then optionally "✎ Edit" its start / end
+  const [customOn, setCustomOn] = useState(
+    editing && !!lead.bookingTime && !isStock(lead.bookingTime, lead.bookingEndTime || "")
+  );
+  const baseSlot = useRef({ start: editing ? lead.bookingTime || "" : "", end: editing ? lead.bookingEndTime || "" : "" });
+
   useEffect(() => {
     // on phones the keyboard would cover the form, so only auto-focus on larger screens
     if (!editing && window.innerWidth >= 720) nameRef.current?.focus();
@@ -319,20 +201,6 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
     followUpTouched.current = true;
     setForm((f) => ({ ...f, nextFollowUp: ymd }));
   };
-  const quickDates = useMemo(() => {
-    const list = [
-      { ymd: today, label: "Today" },
-      { ymd: addDaysYmd(today, 1), label: "Tomorrow" },
-    ];
-    // the coming Saturday and Sunday
-    for (let i = 2; i <= 8 && list.length < 4; i++) {
-      const ymd = addDaysYmd(today, i);
-      const d = DOW[new Date(`${ymd}T00:00:00Z`).getUTCDay()];
-      if (d === "Sat" || d === "Sun") list.push({ ymd, label: d });
-    }
-    return list;
-  }, [today]);
-
   // Flexible-dates UI is hidden for now (see git history to bring it back)
 
   const clear = () => {
@@ -341,6 +209,8 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
     setDupWarn("");
     initialFollowUp.current = "";
     followUpTouched.current = false;
+    setCustomOn(false);
+    baseSlot.current = { start: "", end: "" };
     nameRef.current?.focus();
   };
 
@@ -420,6 +290,40 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
     }
   };
 
+  // ── time slot / custom time ──
+  const slotValue = isStock(form.bookingTime, form.bookingEndTime) ? form.bookingTime : form.bookingTime ? "__custom" : "";
+  const pickSlot = (v) => {
+    const slot = SLOTS.find((x) => x.start === v);
+    baseSlot.current = { start: slot ? slot.start : "", end: slot ? slot.end : "" };
+    setCustomOn(false);
+    setForm((f) => ({ ...f, bookingTime: slot ? slot.start : "", bookingEndTime: slot ? slot.end : "" }));
+  };
+  const toggleCustom = () => {
+    if (customOn) {
+      // cancel: back to the slot that was selected
+      const { start, end } = baseSlot.current;
+      setForm((f) => ({ ...f, bookingTime: start, bookingEndTime: end }));
+      setCustomOn(false);
+    } else {
+      if (isStock(form.bookingTime, form.bookingEndTime)) baseSlot.current = { start: form.bookingTime, end: form.bookingEndTime };
+      setCustomOn(true);
+    }
+  };
+
+  const curStart = toMin(form.bookingTime);
+  const curEnd = form.bookingEndTime ? endMinutes(form.bookingEndTime) : NaN;
+  const invalidTime = !Number.isNaN(curStart) && !Number.isNaN(curEnd) && curEnd <= curStart;
+  // options sit around the selected slot (like Create Booking): short lists, no scrolling
+  const baseS = toMin(baseSlot.current.start);
+  const baseE = baseSlot.current.end ? endMinutes(baseSlot.current.end) : baseS + 120;
+  const withCurrent = (list, cur) => [...new Set(Number.isNaN(cur) ? list : [...list, cur])].sort((x, y) => x - y);
+  const startOpts = Number.isNaN(baseS)
+    ? []
+    : withCurrent([-60, -30, 0, 30, 60, 90].map((d) => baseS + d).filter((m) => m >= 0 && m < 1440), curStart);
+  const endOpts = Number.isNaN(baseS)
+    ? []
+    : withCurrent([-60, -30, 0, 30, 60, 90, 120, 150, 180].map((d) => baseE + d).filter((m) => m > 0 && m <= 1440), curEnd);
+
   const chip = (on) => `${styles.fChip} ${on ? styles.fChipOn : ""}`;
   const guests = (Number(form.adults) || 0) + (Number(form.kids) || 0);
   const summaryEmpty = !form.customerName && !form.preferredDate && !yachtName && !form.bookingTime && !guests;
@@ -438,7 +342,7 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
             <div className={styles.fSum}>
               {form.customerName && <span className={styles.fPill}>👤 <b>{form.customerName}</b></span>}
               {form.preferredDate && <span className={styles.fPill}>📅 <b>{new Date(`${form.preferredDate}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</b></span>}
-              {form.bookingTime && <span className={styles.fPill}>🕐 <b>{slotLabel(form.bookingTime, form.bookingEndTime)}</b></span>}
+              {form.bookingTime && <span className={styles.fPill}>🕐 <b>{to12(form.bookingTime)}{form.bookingEndTime ? `–${to12(form.bookingEndTime)}` : ""}</b></span>}
               {yachtName && <span className={styles.fPill}>⛵ <b>{yachtName}</b></span>}
               {guests > 0 && <span className={styles.fPill}>👥 <b>{guests} pax</b></span>}
             </div>
@@ -474,20 +378,65 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
                     onChange={setBookingDate}
                     placeholder="Pick a date"
                   />
-                  <div className={styles.fChips}>
-                    {quickDates.map((d) => (
-                      <button key={d.ymd} type="button" className={chip(form.preferredDate === d.ymd)} onClick={() => setBookingDate(d.ymd)}>{d.label}</button>
-                    ))}
-                  </div>
                 </Field>
 
-                <Field label="Time Slot">
-                  <SlotPicker
-                    start={form.bookingTime}
-                    end={form.bookingEndTime}
-                    onChange={(s2, e2) => setForm((f) => ({ ...f, bookingTime: s2, bookingEndTime: e2 }))}
-                  />
+                <Field label={<>Time Slot{customOn && <span className={styles.fNote}> overridden by custom</span>}</>}>
+                  <select
+                    className={styles.fInp}
+                    value={slotValue}
+                    onChange={(e) => pickSlot(e.target.value)}
+                    disabled={customOn}
+                    style={{ opacity: customOn ? 0.4 : 1, cursor: customOn ? "not-allowed" : "pointer" }}
+                  >
+                    <option value="">— Any time —</option>
+                    {SLOTS.map((x) => (
+                      <option key={x.start} value={x.start}>{to12(x.start)} – {to12(x.end)}</option>
+                    ))}
+                    {slotValue === "__custom" && (
+                      <option value="__custom" disabled>Custom · {to12(form.bookingTime)}{form.bookingEndTime ? ` – ${to12(form.bookingEndTime)}` : ""}</option>
+                    )}
+                  </select>
                 </Field>
+
+                {/* custom time — same Start / End override as Create Booking */}
+                {form.bookingTime && (
+                  <div className={`${styles.fF} ${styles.fSpan2}`}>
+                    <div className={styles.fCustomHead}>
+                      <label className={styles.fLbl} style={{ margin: 0 }}>
+                        Custom Time <span className={styles.fNote}>opt. — override selected slot</span>
+                      </label>
+                      <button type="button" className={`${styles.fEditBtn} ${customOn ? styles.fEditBtnOn : ""}`} onClick={toggleCustom}>
+                        {customOn ? "✕ Cancel" : "✎ Edit"}
+                      </button>
+                    </div>
+                    {customOn && (
+                      <div className={styles.fPair} style={{ gap: 10 }}>
+                        <div>
+                          <label className={`${styles.fLblSm} ${invalidTime ? styles.fLblErr : ""}`}>Start Time</label>
+                          <select
+                            className={`${styles.fInp} ${invalidTime ? styles.fInpErr : ""}`}
+                            value={Number.isNaN(curStart) ? "" : minToHHMM(curStart)}
+                            onChange={(e) => setForm((f) => ({ ...f, bookingTime: e.target.value }))}
+                          >
+                            {startOpts.map((m) => <option key={m} value={minToHHMM(m)}>{to12(minToHHMM(m))}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <label className={`${styles.fLblSm} ${invalidTime ? styles.fLblErr : ""}`}>End Time</label>
+                          <select
+                            className={`${styles.fInp} ${invalidTime ? styles.fInpErr : ""}`}
+                            value={form.bookingEndTime || ""}
+                            onChange={(e) => setForm((f) => ({ ...f, bookingEndTime: e.target.value }))}
+                          >
+                            {!form.bookingEndTime && <option value="">—</option>}
+                            {endOpts.map((m) => <option key={m} value={minToHHMM(m)} disabled={m <= curStart}>{to12(minToHHMM(m))}</option>)}
+                          </select>
+                        </div>
+                        {invalidTime && <div className={`${styles.fErrMsg} ${styles.fSpan2}`} style={{ gridColumn: "span 2" }}>⛔ End time must be after start time.</div>}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <Field label="Yacht (optional)" span2>
                   <YachtSelect
