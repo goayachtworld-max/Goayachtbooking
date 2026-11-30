@@ -189,7 +189,9 @@ export const formatTime12 = (hhmm) => {
 export const bookingText = (lead) => {
   if (!lead?.preferredDate) return "Not set";
   const flex = lead.flexible && lead.flexibleDays ? ` (±${lead.flexibleDays} days)` : "";
-  const time = lead.bookingTime ? ` · ${formatTime12(lead.bookingTime)}` : "";
+  const time = lead.bookingTime
+    ? ` · ${formatTime12(lead.bookingTime)}${lead.bookingEndTime ? ` – ${formatTime12(lead.bookingEndTime)}` : ""}`
+    : "";
   return `${formatYmd(lead.preferredDate)}${time}${flex}`;
 };
 

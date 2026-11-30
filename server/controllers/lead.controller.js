@@ -161,6 +161,7 @@ export const createLead = async (req, res) => {
     requirements: b.requirements || "",
     preferredDate: b.preferredDate || undefined,
     bookingTime: b.bookingTime || undefined,
+    bookingEndTime: b.bookingTime ? b.bookingEndTime || undefined : undefined,
     flexible,
     flexibleDays: flexible ? b.flexibleDays || 0 : 0,
     timePreference: b.timePreference || "",
@@ -366,6 +367,7 @@ export const updateLead = async (req, res) => {
     lead.flexibleDays = 0;
   }
   if (has("bookingTime")) lead.bookingTime = b.bookingTime || undefined;
+  if (has("bookingEndTime") || has("bookingTime")) lead.bookingEndTime = lead.bookingTime ? (has("bookingEndTime") ? b.bookingEndTime : lead.bookingEndTime) || undefined : undefined;
   if (has("flexible")) lead.flexible = b.flexible;
   if (has("flexibleDays")) lead.flexibleDays = b.flexibleDays || 0;
   if (!lead.flexible) lead.flexibleDays = 0;

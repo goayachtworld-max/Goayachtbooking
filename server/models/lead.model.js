@@ -94,7 +94,8 @@ const leadSchema = new mongoose.Schema(
 
     // ── When (IST calendar dates as YYYY-MM-DD strings) ──
     preferredDate: { type: String, match: YMD_RE, default: undefined }, // optional: the "booking date"
-    bookingTime: { type: String, match: TIME_RE, default: undefined }, //   optional: HH:MM, 24-hour
+    bookingTime: { type: String, match: TIME_RE, default: undefined }, //   optional: HH:MM, 24-hour (slot start)
+    bookingEndTime: { type: String, match: TIME_RE, default: undefined }, // optional: HH:MM, 24-hour (slot end)
     flexible: { type: Boolean, default: false },
     flexibleDays: { type: Number, min: 0, max: 30, default: 0 },
     dateFrom: { type: String, match: YMD_RE }, // derived: preferredDate - flexibleDays
