@@ -54,6 +54,19 @@ export const addDaysYmd = (ymd, days) => {
 };
 
 /** "2026-11-10" -> "10 Nov 2026" */
+// Stock booking slots (2-hour blocks 6 am – midnight, plus two evening slots). Shared by the form and the card.
+export const LEAD_SLOTS = (() => {
+  const list = [];
+  for (let h = 6; h < 24; h += 2) {
+    const hh = (n) => `${String(n % 24).padStart(2, "0")}:00`;
+    list.push({ start: hh(h), end: hh(h + 2) });
+  }
+  list.push({ start: "15:30", end: "17:30" }, { start: "17:30", end: "19:30" });
+  return list.sort((a, b) => a.start.localeCompare(b.start));
+})();
+/** Older leads saved only a start time; if it is a stock slot start, the end is known. */
+export const slotEndFor = (start) => LEAD_SLOTS.find((x) => x.start === start)?.end || "";
+
 export const formatYmd = (ymd, withYear = true) => {
   if (!ymd) return "";
   const d = new Date(`${ymd}T00:00:00.000Z`);
@@ -190,7 +203,7 @@ export const bookingText = (lead) => {
   if (!lead?.preferredDate) return "Not set";
   const flex = lead.flexible && lead.flexibleDays ? ` (±${lead.flexibleDays} days)` : "";
   const time = lead.bookingTime
-    ? ` · ${formatTime12(lead.bookingTime)}${lead.bookingEndTime ? ` – ${formatTime12(lead.bookingEndTime)}` : ""}`
+    ? ` · ${formatTime12(lead.bookingTime)}${(lead.bookingEndTime || slotEndFor(lead.bookingTime)) ? ` – ${formatTime12(lead.bookingEndTime || slotEndFor(lead.bookingTime))}` : ""}`
     : "";
   return `${formatYmd(lead.preferredDate)}${time}${flex}`;
 };

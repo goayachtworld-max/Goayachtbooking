@@ -149,6 +149,10 @@
 .section { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
 .sectionTitle { font-size: 0.8rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 8px; }
 .actionRow { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 600px) {
+  .actionRow { display: grid; grid-template-columns: 1fr 1fr; }
+  .actionRow .btn { width: 100%; justify-content: center; padding-left: 8px; padding-right: 8px; }
+}
 .panel { background: #f8fafc; border: 1.5px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 10px; }
 .quote { background: #fffaf0; border: 1.5px solid #fde2b0; border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; font-size: 0.85rem; }
 .timeline { list-style: none; padding: 0; margin: 0; }
@@ -257,6 +261,12 @@ select.fInp { cursor: pointer; }
 }
 .fChip:hover { border-color: #475569; background: #f1f5f9; }
 .fChipOn, .fChipOn:hover { background: #1d6fa4; border-color: #1d6fa4; color: #fff; }
+
+/* flexible dates (under the date picker) */
+.flexLine { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: 13px; color: #475569; font-weight: 600; }
+.fCheck { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: #1e293b; }
+.fCheck input { width: 16px; height: 16px; accent-color: #1d6fa4; }
+.fTiny { width: 64px; padding: 6px 8px; text-align: center; }
 
 /* custom time (same pattern as Create Booking) */
 .fNote { font-size: 10px; color: #94a3b8; font-weight: 400; margin-left: 6px; }

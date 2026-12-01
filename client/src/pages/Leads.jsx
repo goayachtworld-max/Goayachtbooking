@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import BookingDatePicker from "../components/BookingDatePicker";
 import styles from "../styles/Leads.module.css";
 import { getLeadsAPI, getLeadMetaAPI } from "../services/operations/leadAPI";
 import LeadForm from "../components/leads/LeadForm";
@@ -263,10 +264,10 @@ export default function Leads() {
                   </select>
                 </div>
               )}
-              <div><div className={styles.label}>Inquiry from</div><input className={styles.input} type="date" value={createdFrom} onChange={(e) => resetPage(setCreatedFrom)(e.target.value)} /></div>
-              <div><div className={styles.label}>Inquiry to</div><input className={styles.input} type="date" min={createdFrom || undefined} value={createdTo} onChange={(e) => resetPage(setCreatedTo)(e.target.value)} /></div>
-              <div><div className={styles.label}>Booking from</div><input className={styles.input} type="date" value={eventFrom} onChange={(e) => resetPage(setEventFrom)(e.target.value)} /></div>
-              <div><div className={styles.label}>Booking to</div><input className={styles.input} type="date" min={eventFrom || undefined} value={eventTo} onChange={(e) => resetPage(setEventTo)(e.target.value)} /></div>
+              <div><div className={styles.label}>Inquiry from</div><BookingDatePicker value={createdFrom} onChange={resetPage(setCreatedFrom)} placeholder="Any date" /></div>
+              <div><div className={styles.label}>Inquiry to</div><BookingDatePicker value={createdTo} minDate={createdFrom || undefined} onChange={resetPage(setCreatedTo)} placeholder="Any date" /></div>
+              <div><div className={styles.label}>Booking from</div><BookingDatePicker value={eventFrom} onChange={resetPage(setEventFrom)} placeholder="Any date" /></div>
+              <div><div className={styles.label}>Booking to</div><BookingDatePicker value={eventTo} minDate={eventFrom || undefined} onChange={resetPage(setEventTo)} placeholder="Any date" /></div>
               <div>
                 <div className={styles.label}>Sort</div>
                 <select className={styles.select} value={sort} onChange={(e) => resetPage(setSort)(e.target.value)}>
@@ -339,6 +340,13 @@ export default function Leads() {
                       >
                         Call
                       </a>
+                      <button
+                        type="button"
+                        className={`${styles.btn} ${styles.btnGhost} ${styles.btnSmall}`}
+                        onClick={(e) => { e.stopPropagation(); setFormLead(l); }}
+                      >
+                        Edit
+                      </button>
                     </div>
                   )}
                 </div>

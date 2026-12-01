@@ -16,7 +16,9 @@ import {
   addDaysYmd,
   todayIST,
   followUpYmd,
-  // formatYmd, // needed again when the flexible-dates UI is turned back on
+  formatYmd,
+  LEAD_SLOTS,
+  slotEndFor,
   errorMessage,
 } from "./leadConstants";
 
@@ -35,15 +37,7 @@ const to12 = (t) => {
 };
 const endMinutes = (t) => (toMin(t) || 1440); // 00:00 as an end time means midnight
 
-// Stock slots: 2-hour blocks from 6 am to midnight, plus two half-hour-offset evening slots
-const START_HOUR = 6;
-const END_HOUR = 24;
-const STEP = 2;
-const hh = (h) => `${String(h % 24).padStart(2, "0")}:00`;
-const SLOTS = [];
-for (let h = START_HOUR; h < END_HOUR; h += STEP) SLOTS.push({ start: hh(h), end: hh(h + STEP) });
-SLOTS.push({ start: "15:30", end: "17:30" }, { start: "17:30", end: "19:30" });
-SLOTS.sort((a, b) => a.start.localeCompare(b.start));
+const SLOTS = LEAD_SLOTS; // stock slots (shared with the lead card)
 const isStock = (s, e) => SLOTS.some((x) => x.start === s && x.end === e);
 
 function Stepper({ label, value, onChange, max = 500 }) {
@@ -116,7 +110,7 @@ const fromLead = (l) => ({
   requirements: l.requirements || "",
   preferredDate: l.preferredDate || "",
   bookingTime: l.bookingTime || "",
-  bookingEndTime: l.bookingEndTime || "",
+  bookingEndTime: l.bookingEndTime || slotEndFor(l.bookingTime) || "",
   flexible: !!l.flexible,
   flexibleDays: String(l.flexibleDays || 3),
   source: l.source || "",
@@ -149,9 +143,9 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
 
   // Custom time works like Create Booking: pick a slot, then optionally "✎ Edit" its start / end
   const [customOn, setCustomOn] = useState(
-    editing && !!lead.bookingTime && !isStock(lead.bookingTime, lead.bookingEndTime || "")
+    editing && !!lead.bookingTime && !isStock(lead.bookingTime, lead.bookingEndTime || slotEndFor(lead.bookingTime))
   );
-  const baseSlot = useRef({ start: editing ? lead.bookingTime || "" : "", end: editing ? lead.bookingEndTime || "" : "" });
+  const baseSlot = useRef({ start: editing ? lead.bookingTime || "" : "", end: editing ? lead.bookingEndTime || slotEndFor(lead.bookingTime) || "" : "" });
 
   useEffect(() => {
     // on phones the keyboard would cover the form, so only auto-focus on larger screens
@@ -201,7 +195,12 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
     followUpTouched.current = true;
     setForm((f) => ({ ...f, nextFollowUp: ymd }));
   };
-  // Flexible-dates UI is hidden for now (see git history to bring it back)
+  // "10 Dec – 16 Dec" for a flexible booking date
+  const flexRange = useMemo(() => {
+    const n = Math.max(0, Math.min(30, Number(form.flexibleDays) || 0));
+    if (!form.preferredDate || !form.flexible || !n) return "";
+    return `${formatYmd(addDaysYmd(form.preferredDate, -n), false)} – ${formatYmd(addDaysYmd(form.preferredDate, n), false)}`;
+  }, [form.preferredDate, form.flexible, form.flexibleDays]);
 
   const clear = () => {
     setForm(blank(companies.length === 1 ? companies[0]._id : form.company));
@@ -378,6 +377,30 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
                     onChange={setBookingDate}
                     placeholder="Pick a date"
                   />
+                  {form.preferredDate && (
+                    <div className={styles.flexLine}>
+                      <label className={styles.fCheck}>
+                        <input type="checkbox" checked={form.flexible} onChange={set("flexible")} /> Flexible dates
+                      </label>
+                      {form.flexible && (
+                        <>
+                          <span>±</span>
+                          <input
+                            className={`${styles.fInp} ${styles.fTiny}`}
+                            type="number"
+                            min="1"
+                            max="30"
+                            inputMode="numeric"
+                            aria-label="Flexible days"
+                            value={form.flexibleDays}
+                            onChange={set("flexibleDays")}
+                          />
+                          <span>days</span>
+                          {flexRange && <span className={styles.fHint} style={{ margin: 0 }}>{flexRange}</span>}
+                        </>
+                      )}
+                    </div>
+                  )}
                 </Field>
 
                 <Field label={<>Time Slot{customOn && <span className={styles.fNote}> overridden by custom</span>}</>}>

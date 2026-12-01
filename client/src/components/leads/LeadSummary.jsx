@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import BookingDatePicker from "../BookingDatePicker";
 import styles from "../../styles/Leads.module.css";
 import { getLeadSummaryAPI } from "../../services/operations/leadAPI";
 import { STATUS_META, STATUS_ORDER, inr, errorMessage } from "./leadConstants";
@@ -49,11 +50,11 @@ export default function LeadSummary({ company, onShowDue }) {
       <div className={styles.filterRow}>
         <div>
           <div className={styles.label}>Added from</div>
-          <input className={styles.input} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          <BookingDatePicker value={from} onChange={setFrom} placeholder="Any date" />
         </div>
         <div>
           <div className={styles.label}>Added to</div>
-          <input className={styles.input} type="date" min={from || undefined} value={to} onChange={(e) => setTo(e.target.value)} />
+          <BookingDatePicker value={to} minDate={from || undefined} onChange={setTo} placeholder="Any date" />
         </div>
         {(from || to) && (
           <div style={{ alignSelf: "flex-end" }}>

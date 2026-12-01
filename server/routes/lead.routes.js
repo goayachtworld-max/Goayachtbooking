@@ -27,7 +27,7 @@ import {
 
 const router = express.Router();
 
-// Every lead route: logged in AND admin/backdesk. Onsite gets 403 here.
+// Every lead route: logged in AND admin/backdesk/onsite (Staff).
 router.use(authMiddleware, leadAccess);
 
 // Fixed paths first, so they are never mistaken for an :id

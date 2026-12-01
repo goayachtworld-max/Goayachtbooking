@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import BookingDatePicker from "../BookingDatePicker";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import styles from "../../styles/Leads.module.css";
@@ -66,7 +67,6 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
   // "Follow up" status
   const [fsChoice, setFsChoice] = useState("2");
   const [fsDate, setFsDate] = useState("");
-  const [more, setMore] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -326,7 +326,7 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
                           <option value="custom">Pick a date…</option>
                         </select>
                         {fsChoice === "custom" && (
-                          <input className={styles.input} style={{ maxWidth: 170 }} type="date" min={todayIST()} value={fsDate} onChange={(e) => setFsDate(e.target.value)} />
+                          <div style={{ minWidth: 170 }}><BookingDatePicker value={fsDate} minDate={todayIST()} onChange={setFsDate} placeholder="Pick a date" /></div>
                         )}
                         <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={busy} onClick={saveFollowUpStatus}>
                           Save follow up
@@ -355,7 +355,7 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
                   {panel === "fu" && (
                     <div className={styles.panel}>
                       <div className={styles.row} style={{ flexWrap: "wrap" }}>
-                        <input className={styles.input} style={{ maxWidth: 190 }} type="date" min={todayIST()} value={fuDate} onChange={(e) => setFuDate(e.target.value)} />
+                        <div style={{ minWidth: 190 }}><BookingDatePicker value={fuDate} minDate={todayIST()} onChange={setFuDate} placeholder="Pick a date" /></div>
                         <button type="button" className={`${styles.btn} ${styles.btnPrimary} ${styles.btnSmall}`} disabled={busy} onClick={() => saveFollowUpDate(false)}>Save</button>
                         <button type="button" className={`${styles.btn} ${styles.btnGhost} ${styles.btnSmall}`} disabled={busy} onClick={() => saveFollowUpDate(true)}>Clear</button>
                       </div>
@@ -375,10 +375,7 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
                       <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => openPanel("quote")}>Quotation sent</button>
                       <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => openPanel("note")}>Add note / log call</button>
                       <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => onEdit(lead)}>Edit</button>
-                      <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => setMore((m) => !m)}>{more ? "Less ▲" : "More ▼"}</button>
-                      {more && (
-                        <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => openPanel("complete")}>Completed</button>
-                      )}
+                      <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => openPanel("complete")}>Completed</button>
                     </>
                   )}
                   {lead.status === "lost" && (
@@ -390,7 +387,7 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
                   {!open && (
                     <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => openPanel("note")}>Add note</button>
                   )}
-                  {lead.status !== "converted" && (more || !open) && (
+                  {lead.status !== "converted" && (
                     <button type="button" className={`${styles.btn} ${styles.btnDanger}`} disabled={busy} onClick={remove}>Delete</button>
                   )}
                 </div>
@@ -442,7 +439,7 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
                       </div>
                       <div className={styles.field}>
                         <label className={styles.label}>Valid until</label>
-                        <input className={styles.input} type="date" min={todayIST()} value={q.validUntil} onChange={(e) => setQ({ ...q, validUntil: e.target.value })} />
+                        <BookingDatePicker value={q.validUntil} minDate={todayIST()} onChange={(v) => setQ({ ...q, validUntil: v })} placeholder="Pick a date" />
                       </div>
                       <div className={styles.field}>
                         <label className={styles.label}>Note</label>

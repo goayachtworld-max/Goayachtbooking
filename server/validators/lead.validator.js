@@ -117,6 +117,7 @@ const leadFields = {
 
   preferredDate: nullableYmd("Booking date"),
   bookingTime: nullableTime,
+  bookingEndTime: nullableTime,
   flexible: z.preprocess(toBool, z.boolean({ error: "Flexible must be true or false" }).optional()),
   flexibleDays: optNumber("Flexible days", { min: 0, max: 30, int: true }),
   timePreference: z.enum(LEAD_TIME_PREFS, { error: "Choose a valid time preference" }).optional(),
