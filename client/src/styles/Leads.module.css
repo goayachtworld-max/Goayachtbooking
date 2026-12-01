@@ -116,7 +116,7 @@
 .modalTitle { font-size: clamp(18px, 5vw, 24px); font-weight: 900; margin: 0; color: #051829; line-height: 1.1; }
 .modalSub { margin: 2px 0 0; font-size: 0.74rem; color: #64748b; }
 .close { border: 0; background: #e2e8f0; border-radius: 50%; width: 34px; height: 34px; font-size: 1.3rem; line-height: 1; cursor: pointer; color: #475569; flex: 0 0 auto; }
-.modalBody { padding: 14px 16px 24px; overflow-y: auto; flex: 1 1 auto; min-height: 0; -webkit-overflow-scrolling: touch; background: #f6f8fb; }
+.modalBody { padding: 14px 16px calc(24px + env(safe-area-inset-bottom, 0px)); overflow-y: auto; flex: 1 1 auto; min-height: 0; -webkit-overflow-scrolling: touch; background: #f6f8fb; }
 .modalFoot {
   flex: 0 0 auto; padding: 8px 14px calc(10px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--line); background: #fff; display: flex; gap: 8px; justify-content: flex-end;

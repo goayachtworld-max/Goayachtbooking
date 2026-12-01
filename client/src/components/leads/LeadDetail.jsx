@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import BookingDatePicker from "../BookingDatePicker";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -244,7 +245,15 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
       </div>
     ) : null;
 
-  return (
+  // keep the page behind the sheet from scrolling while it is open
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, []);
+
+  // Drawn on <body> so the app's top bar / bottom nav can never sit on top of it
+  return createPortal(
     <div className={styles.overlay} role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className={styles.modal}>
         <div className={styles.modalHead}>
@@ -540,6 +549,7 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
