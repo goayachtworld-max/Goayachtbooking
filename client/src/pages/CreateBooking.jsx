@@ -526,7 +526,7 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
       bookingPayload.startTime = finalStartTime;
       bookingPayload.endTime = finalEndTime;
       const skipWhatsApp = !sendWaRef.current;
-      if (!isQuotationNow) bookingPayload.skipWhatsApp = skipWhatsApp;
+      bookingPayload.skipWhatsApp = skipWhatsApp; // confirmed, pending and quotation all get the choice
 
       const response = await createBookingAPI(bookingPayload, token);
       const booking = response.data.booking;
@@ -1288,21 +1288,16 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
             </div>
 
             {/* ── Submit ── */}
-            {isQuotation ? (
-              <button type="submit" className="cb-submit" disabled={loading} onClick={() => { sendWaRef.current = false; }}>
-                {loading ? (isQuotation ? "Creating Quotation…" : "Creating Booking…") : (isQuotation ? "📋 Create Quotation" : "✓ Create Booking")}
+            {/* Same two buttons for confirmed, pending and quotation (a pending booking made from the Bookings page) */}
+            <div className="cb-submit-row">
+              {/* first = default for the Enter key, so it must be the one that sends nothing */}
+              <button type="submit" className="cb-submit cb-submit-plain" disabled={loading} onClick={() => { sendWaRef.current = false; }}>
+                {loading && !sendWaRef.current ? "Creating…" : isQuotation ? "📋 Create Quotation" : "✓ Create Booking"}
               </button>
-            ) : (
-              <div className="cb-submit-row">
-                {/* first = default for the Enter key, so it must be the one that sends nothing */}
-                <button type="submit" className="cb-submit cb-submit-plain" disabled={loading} onClick={() => { sendWaRef.current = false; }}>
-                  {loading && !sendWaRef.current ? "Creating…" : "✓ Create Booking"}
-                </button>
-                <button type="submit" className="cb-submit cb-submit-wa" disabled={loading} onClick={() => { sendWaRef.current = true; }}>
-                  {loading && sendWaRef.current ? "Creating…" : "💬 Create & Send WhatsApp"}
-                </button>
-              </div>
-            )}
+              <button type="submit" className="cb-submit cb-submit-wa" disabled={loading} onClick={() => { sendWaRef.current = true; }}>
+                {loading && sendWaRef.current ? "Creating…" : isQuotation ? "💬 Create Quotation & Send WhatsApp" : "💬 Create & Send WhatsApp"}
+              </button>
+            </div>
 
           </form>
         </div>
