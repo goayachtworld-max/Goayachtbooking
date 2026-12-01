@@ -21,5 +21,7 @@ export const bookingSchema = z.object({
   status: z.enum(['pending', 'confirmed', 'cancelled']).optional(),
   bookingStatus: z.enum(['pending', 'confirmed', 'cancelled']).optional(),
   numPeople: z.number().min(1, "Number of people must be >= 0"),
-  extraDetails: z.string().optional()
+  extraDetails: z.string().optional(),
+  // "Create" (no WhatsApp) vs "Create & send WhatsApp" on the Create Booking page
+  skipWhatsApp: z.boolean().optional(),
 });

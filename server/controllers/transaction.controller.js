@@ -6,7 +6,6 @@ import { EmployeeModel } from "../models/employee.model.js";
 import { sendNotification } from "../services/notification.service.js";
 import { notifyBookingStatus } from "../services/bookingWhatsApp.service.js";
 
-
 export const createTransactionAndUpdateBooking = async (req, res, next) => {
   const session = await mongoose.startSession();
 
@@ -14,7 +13,7 @@ export const createTransactionAndUpdateBooking = async (req, res, next) => {
   let populatedBooking = null;
   let statusBefore = null; // booking.status before this request (to detect a real cancellation)
 
-  const { bookingId, type, amount, paymentProof, status } = req.body;
+  const { bookingId, type, amount, paymentProof, status, skipWhatsApp } = req.body;
   const incStatus = req.body.status;
   try {
     session.startTransaction();
@@ -106,7 +105,8 @@ export const createTransactionAndUpdateBooking = async (req, res, next) => {
   // ====================================================
 
   // WhatsApp: customer gets a message only when this request really changed the status
-  if (populatedBooking?.status && populatedBooking.status !== statusBefore) {
+  // (not when Create Booking was used without WhatsApp: its advance payment must stay silent too)
+  if (!skipWhatsApp && populatedBooking?.status && populatedBooking.status !== statusBefore) {
     notifyBookingStatus(populatedBooking._id, {
       waitForPayment: populatedBooking.status === "confirmed",
     });

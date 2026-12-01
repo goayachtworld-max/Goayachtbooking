@@ -30,6 +30,7 @@ export const createBooking = async (req, res, next) => {
       sailingHours,
       anchoringHours,
       calculatedAmount,
+      skipWhatsApp,
     } = req.body;
 
     console.log("inc booking body : ", req.body);
@@ -191,7 +192,8 @@ export const createBooking = async (req, res, next) => {
 
     // WhatsApp: first message to the customer, pending or confirmed (waits ~30s so the
     // advance payment recorded right after creation is included).
-    notifyBookingStatus(booking._id, { initial: true });
+    // (skipped when the user chose "Create" without WhatsApp)
+    if (!skipWhatsApp) notifyBookingStatus(booking._id, { initial: true });
 
     console.log("booking : ", booking);
     res.status(201).json({ success: true, booking });

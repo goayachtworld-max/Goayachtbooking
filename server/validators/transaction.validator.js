@@ -8,4 +8,6 @@ export const transactionSchema = z.object({
   amount: z.number().min(0, "Amount cannot be negative"),
   status: z.string().optional(),
   date: z.string().optional(),
+  // set by Create Booking when the booking was created without WhatsApp
+  skipWhatsApp: z.boolean().optional(),
 });

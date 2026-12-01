@@ -54,6 +54,7 @@ function CreateBooking() {
   const [customerSuggestions, setCustomerSuggestions] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const typingTimeoutRef = useRef(null);
+  const sendWaRef = useRef(false); // which submit button was pressed: false = create only, true = create + WhatsApp
   const originalSlotRef = useRef({ start: "", end: "" }); // stores the clean slot times before any custom override
   const [employees, setEmployees] = useState([]);
   const [showExtraDetails, setShowExtraDetails] = useState(!!prefill.leadNotes);
@@ -524,6 +525,8 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
       // Update payload with resolved times
       bookingPayload.startTime = finalStartTime;
       bookingPayload.endTime = finalEndTime;
+      const skipWhatsApp = !sendWaRef.current;
+      if (!isQuotationNow) bookingPayload.skipWhatsApp = skipWhatsApp;
 
       const response = await createBookingAPI(bookingPayload, token);
       const booking = response.data.booking;
@@ -567,6 +570,7 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
             bookingId: booking._id,
             type: "advance",
             amount: formData.advanceAmount,
+            skipWhatsApp, // keep the advance payment silent too when WhatsApp was not asked for
           },
           token
         );
@@ -744,6 +748,12 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
           box-shadow:0 4px 18px rgba(13,74,110,.35);
         }
         .cb-submit:disabled { background:#94a3b8; box-shadow:none; cursor:not-allowed; }
+        .cb-submit-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+        .cb-submit-row .cb-submit { padding:14px 10px; font-size:15px; }
+        .cb-submit-plain { background:#fff; color:#1d6fa4; border:2px solid #1d6fa4; box-shadow:none; }
+        .cb-submit-plain:not(:disabled):hover { background:#eef4fb; color:#0d4a6e; box-shadow:none; transform:translateY(-1px); }
+        .cb-submit-wa { background:#16a34a; box-shadow:0 4px 18px rgba(22,163,74,.35); }
+        .cb-submit-wa:not(:disabled):hover { background:#15803d; box-shadow:0 8px 24px rgba(22,163,74,.45); }
         .cb-submit:not(:disabled):hover { background:#0d4a6e; transform:translateY(-2px); box-shadow:0 8px 24px rgba(13,74,110,.45); }
 
         .cb-err-msg { font-size:12px; font-weight:700; color:#dc2626; margin-top:5px; }
@@ -797,6 +807,8 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
 
           /* Submit button */
           .cb-submit { padding:12px; font-size:15px; border-radius:10px; }
+          .cb-submit-row { grid-template-columns:1fr; gap:8px; }
+          .cb-submit-row .cb-submit { padding:12px; }
 
           /* Pending balance */
           .cb-pending { padding:9px 12px; }
@@ -1276,9 +1288,21 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
             </div>
 
             {/* ── Submit ── */}
-            <button type="submit" className="cb-submit" disabled={loading}>
-              {loading ? (isQuotation ? "Creating Quotation…" : "Creating Booking…") : (isQuotation ? "📋 Create Quotation" : "✓ Create Booking")}
-            </button>
+            {isQuotation ? (
+              <button type="submit" className="cb-submit" disabled={loading} onClick={() => { sendWaRef.current = false; }}>
+                {loading ? (isQuotation ? "Creating Quotation…" : "Creating Booking…") : (isQuotation ? "📋 Create Quotation" : "✓ Create Booking")}
+              </button>
+            ) : (
+              <div className="cb-submit-row">
+                {/* first = default for the Enter key, so it must be the one that sends nothing */}
+                <button type="submit" className="cb-submit cb-submit-plain" disabled={loading} onClick={() => { sendWaRef.current = false; }}>
+                  {loading && !sendWaRef.current ? "Creating…" : "✓ Create Booking"}
+                </button>
+                <button type="submit" className="cb-submit cb-submit-wa" disabled={loading} onClick={() => { sendWaRef.current = true; }}>
+                  {loading && sendWaRef.current ? "Creating…" : "💬 Create & Send WhatsApp"}
+                </button>
+              </div>
+            )}
 
           </form>
         </div>
