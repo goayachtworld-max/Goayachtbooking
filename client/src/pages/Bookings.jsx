@@ -658,7 +658,8 @@ function Bookings({ user }) {
       `\n\n${disclaimer}`;
 
     openWhatsApp(message);
-  };
+  }; 
+  
 
   const handleCreateBooking = () => navigate("/create-booking", { state: { source: "bookings" } });
 
