@@ -528,7 +528,7 @@ export default function BoardingPassPDF({ booking }) {
                     <View style={S.serviceCol}>
                       <View style={S.serviceColHeader}>
                         <View style={[S.serviceColDot, { backgroundColor: AMBER }]} />
-                        <Text style={[S.serviceColLabel, { color: AMBER }]}>PAID ADD-ONS</Text>
+                        <Text style={[S.serviceColLabel, { color: AMBER }]}>ADD-ONS</Text>
                       </View>
                       {safePaidServices.map((item, i) => (
                         <ServiceItem key={i} text={item.replace(/^-/, "").trim()} type="paid" />
