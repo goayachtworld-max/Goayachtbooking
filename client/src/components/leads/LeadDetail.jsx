@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import BookingDatePicker from "../BookingDatePicker";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
+import { MessageCircle, CalendarPlus, NotebookPen, Pencil, CircleCheck, Trash2, RotateCcw, Eye } from "lucide-react";
 import styles from "../../styles/Leads.module.css";
 import {
   getLeadAPI,
@@ -39,6 +40,17 @@ import {
 
 const nextDateFromChoice = (choice) =>
   choice === "none" ? null : addDaysYmd(todayIST(), Number(choice));
+
+/** Action button: full text on desktop; on phones a small icon with a short word under it */
+function Act({ icon: Icon, label, short, className, ...rest }) {
+  return (
+    <button type="button" className={`${styles.btn} ${className} ${styles.act}`} aria-label={label} title={label} {...rest}>
+      {React.createElement(Icon, { size: 20, className: styles.actIcon })}
+      <span className={styles.actText}>{label}</span>
+      <span className={styles.actShort}>{short || label}</span>
+    </button>
+  );
+}
 
 export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit }) {
   const navigate = useNavigate();
@@ -379,25 +391,24 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
                 <div className={styles.actionRow}>
                   {open && (
                     <>
-                      <button type="button" className={`${styles.btn} ${styles.btnGreen}`} onClick={() => openPanel("followup")}>WhatsApp follow-up</button>
-                      <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={createBooking}>Create booking</button>
-                      <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => openPanel("quote")}>Quotation sent</button>
-                      <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => openPanel("note")}>Add note / log call</button>
-                      <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => onEdit(lead)}>Edit</button>
-                      <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => openPanel("complete")}>Completed</button>
+                      <Act icon={MessageCircle} label="WhatsApp" className={styles.btnGreen} onClick={() => openPanel("followup")} />
+                      <Act icon={CalendarPlus} label="Create booking" short="Booking" className={styles.btnPrimary} onClick={createBooking} />
+                      <Act icon={NotebookPen} label="Note" className={styles.btnGhost} onClick={() => openPanel("note")} />
+                      <Act icon={Pencil} label="Edit" className={styles.btnGhost} onClick={() => onEdit(lead)} />
+                      <Act icon={CircleCheck} label="Completed" className={styles.btnGhost} onClick={() => openPanel("complete")} />
                     </>
                   )}
                   {lead.status === "lost" && (
-                    <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={busy} onClick={markContacted}>Reopen lead</button>
+                    <Act icon={RotateCcw} label="Reopen lead" short="Reopen" className={styles.btnPrimary} disabled={busy} onClick={markContacted} />
                   )}
                   {lead.status === "converted" && lead.convertedBookingId && (
-                    <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => navigate("/bookings", { state: { bookingId: lead.convertedBookingId } })}>View booking</button>
+                    <Act icon={Eye} label="View booking" short="View" className={styles.btnPrimary} onClick={() => navigate("/bookings", { state: { bookingId: lead.convertedBookingId } })} />
                   )}
                   {!open && (
-                    <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={() => openPanel("note")}>Add note</button>
+                    <Act icon={NotebookPen} label="Note" className={styles.btnGhost} onClick={() => openPanel("note")} />
                   )}
                   {lead.status !== "converted" && (
-                    <button type="button" className={`${styles.btn} ${styles.btnDanger}`} disabled={busy} onClick={remove}>Delete</button>
+                    <Act icon={Trash2} label="Delete" className={styles.btnDanger} disabled={busy} onClick={remove} />
                   )}
                 </div>
 

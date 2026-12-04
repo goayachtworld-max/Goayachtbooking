@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { SlidersHorizontal } from "lucide-react";
 import BookingDatePicker from "../components/BookingDatePicker";
 import styles from "../styles/Leads.module.css";
 import { getLeadsAPI, getLeadMetaAPI } from "../services/operations/leadAPI";
@@ -24,6 +25,7 @@ import {
 } from "../components/leads/leadConstants";
 
 const PAGE_SIZE = 15;
+
 
 /* inline SVG icons — same family the Dashboard stat cards use */
 const Icon = {
@@ -221,27 +223,40 @@ export default function Leads() {
             ))}
           </div>
 
-          <div className={styles.filterRow}>
+          <div className={styles.searchRow}>
             <input
-              className={`${styles.input} ${styles.search}`}
+              className={`${styles.input} ${styles.searchInput}`}
               placeholder="Search name or number…"
               value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             />
-            <button type="button" className={`${styles.btn} ${styles.btnGhost}`} style={{ flex: "0 0 auto" }} onClick={() => setShowMore((v) => !v)}>
-              {showMore ? "Fewer filters" : `Filters${anyMoreFilter || source || company ? " •" : ""}`}
+            <button
+              type="button"
+              className={`${styles.btn} ${styles.btnGhost} ${styles.filterBtn} ${showMore ? styles.filterBtnOn : ""}`}
+              title={showMore ? "Hide filters" : "Filters"}
+              aria-label={showMore ? "Hide filters" : "Filters"}
+              aria-expanded={showMore}
+              onClick={() => setShowMore((v) => !v)}
+            >
+              <span className={styles.filterIc}>
+                <SlidersHorizontal size={20} />
+                {(anyMoreFilter || source || company) && <i className={styles.filterDot} />}
+              </span>
+              <span className={styles.filterTx}>{showMore ? "Fewer filters" : `Filters${anyMoreFilter || source || company ? " •" : ""}`}</span>
+              <span className={styles.filterTxShort}>Filters</span>
             </button>
           </div>
 
           <div className={styles.pills}>
-            {[["", "All", counts.all || 0], ["due", "Due today", data.dueCount], ...STATUS_ORDER.map((k) => [k, STATUS_META[k].label, counts[k] || 0])].map(([k, label, n]) => (
+            {[["", "All", counts.all || 0], ["due", "Due today", data.dueCount], ...STATUS_ORDER.filter((k) => k !== "quotation_sent").map((k) => [k, STATUS_META[k].label, counts[k] || 0])].map(([k, label, n]) => (
               <button
                 key={k || "all"}
                 type="button"
                 className={`${styles.pill} ${view === k ? styles.pillActive : ""}`}
                 onClick={() => { setView(k); setPage(1); if (params.get("due")) setParams({}, { replace: true }); }}
               >
-                {label}<span className={styles.pillCount}>{n}</span>
+                <span className={styles.pillTx}>{label}</span>
+                <span className={styles.pillCount}>{n}</span>
               </button>
             ))}
           </div>
