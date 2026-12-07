@@ -50,9 +50,10 @@ const activitySchema = new mongoose.Schema(
 
 const leadSchema = new mongoose.Schema(
   {
-    // ── Ownership (the creator IS the owner; there is no assignedTo) ──
+    // ── Ownership: createdBy never changes; assignedTo is who works the lead (null = the creator) ──
     company: { type: mongoose.Schema.Types.ObjectId, ref: "Company", required: true },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "Employee", required: true },
+    assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: "Employee", default: null },
 
     // ── Who is asking ──
     // Name is optional (quick capture); the phone number is the only required contact detail
@@ -165,5 +166,6 @@ leadSchema.index({ company: 1, createdBy: 1, status: 1, createdAt: -1 });
 leadSchema.index({ company: 1, createdBy: 1, phone: 1 });
 // Daily follow-up job and "due" filter
 leadSchema.index({ createdBy: 1, nextFollowUpAt: 1 });
+leadSchema.index({ company: 1, assignedTo: 1, status: 1 });
 
 export const LeadModel = mongoose.model("Lead", leadSchema);

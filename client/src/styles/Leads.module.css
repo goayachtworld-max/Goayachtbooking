@@ -381,3 +381,7 @@ select.fInp { cursor: pointer; }
   }
   .tabAdd:active { transform: scale(0.95); }
 }
+/* assignee row in the lead detail */
+.assignRow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 10px; font-size: 0.9rem; }
+.assignRow .k { margin: 0; }
+.assignSel { flex: 1 1 160px; min-width: 0; max-width: 280px; }

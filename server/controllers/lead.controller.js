@@ -3,6 +3,7 @@ import { LeadModel } from "../models/lead.model.js";
 import { BookingModel } from "../models/booking.model.js";
 import { YachtModel } from "../models/yacht.model.js";
 import { CompanyModel } from "../models/company.model.js";
+import { EmployeeModel } from "../models/employee.model.js";
 import {
   OPEN_STATUSES,
   ALL_STATUSES,
@@ -20,11 +21,14 @@ import {
 
 /* ──────────────────────────────────────────────────────────────
    ACCESS MODEL (important)
-   A lead belongs to the employee who created it. Every query below
-   is filtered by BOTH the logged-in user's id AND the user's own
-   companies. Nothing the browser sends can widen that filter.
-   Another person's lead behaves exactly like a lead that does not
-   exist (404), so nobody can probe for ids.
+   Every query is filtered by the logged-in user's role AND the user's own
+   companies. Nothing the browser sends can widen that filter. A lead the
+   person may not see behaves exactly like a lead that does not exist (404).
+   - admin    : every lead of their companies (own + staff + backdesk)
+   - staff    : leads they created, leads assigned to them, and leads that
+                belong to the admins of their company
+   - backdesk : only leads they created
+   A lead's assignee is assignedTo, or its creator when assignedTo is empty.
    ────────────────────────────────────────────────────────────── */
 
 const MAX_ACTIVITIES = 500;
@@ -50,13 +54,21 @@ const toOid = (id) => new mongoose.Types.ObjectId(id);
 const userCompanyIds = (req) =>
   (req.user.company || []).filter((id) => mongoose.isValidObjectId(id)).map(toOid);
 
-/** Base filter: only my leads, only my companies, never deleted. */
-const ownScope = (req, extra = {}) => ({
-  createdBy: toOid(req.user.id),
-  company: { $in: userCompanyIds(req) },
-  isDeleted: { $ne: true },
-  ...extra,
-});
+/** Leads whose assignee is one of `ids` (assignedTo, or the creator when assignedTo is empty). */
+const assigneeIn = (ids) => [{ assignedTo: { $in: ids } }, { assignedTo: null, createdBy: { $in: ids } }];
+
+/** Base filter: the leads this user may see, only in their companies, never deleted. */
+const ownScope = (req, extra = {}) => {
+  const me = toOid(req.user.id);
+  const base = { company: { $in: userCompanyIds(req) }, isDeleted: { $ne: true }, ...extra };
+  if (req.user.type === "admin") return base;
+  if (req.user.type === "onsite") {
+    const admins = req.leadAdminIds || [];
+    // $and keeps this apart from the search $or used by the list
+    return { ...base, $and: [{ $or: [{ createdBy: me }, ...assigneeIn([me, ...admins])] }] };
+  }
+  return { ...base, createdBy: me };
+};
 
 const findOwnLead = async (req, id) => {
   if (!mongoose.isValidObjectId(id)) return null;
@@ -82,6 +94,7 @@ const decorate = (doc) => {
   const fu = l.nextFollowUpAt ? new Date(l.nextFollowUpAt).getTime() : null;
   const todayStart = startOfTodayIST(now).getTime();
   const todayEnd = endOfTodayIST(now).getTime();
+  l.assignedTo = l.assignedTo || l.createdBy; // default assignee is whoever created it
   l.isStale = open && now - lastTouch > STALE_AFTER_HOURS * 3600 * 1000;
   l.isOverdue = open && fu !== null && fu < todayStart;
   l.isDueToday = open && fu !== null && fu >= todayStart && fu <= todayEnd;
@@ -113,14 +126,19 @@ const resolveYachtName = async (yachtId, company) => {
 // The caller's own companies and active yachts, for the lead form dropdowns.
 export const getMeta = async (req, res) => {
   const ids = userCompanyIds(req);
-  const [companies, yachts] = await Promise.all([
+  const [companies, yachts, people] = await Promise.all([
     CompanyModel.find({ _id: { $in: ids } }).select("name").sort({ name: 1 }).lean(),
     YachtModel.find({ company: { $in: ids }, status: { $ne: "inactive" } })
       .select("name company capacity sailStartTime sailEndTime duration specialSlotTimes")
       .sort({ name: 1 })
       .lean(),
+    // names of everyone in the user's companies, so a lead's assignee can be shown by name
+    EmployeeModel.find({ company: { $in: ids }, status: { $ne: "inactive" } })
+      .select("name type company")
+      .sort({ name: 1 })
+      .lean(),
   ]);
-  res.json({ success: true, companies, yachts });
+  res.json({ success: true, companies, yachts, people, me: { id: req.user.id, type: req.user.type } });
 };
 
 /* ───────────────────────── create ───────────────────────── */
@@ -149,6 +167,7 @@ export const createLead = async (req, res) => {
   const lead = new LeadModel({
     company,
     createdBy: req.user.id,
+    assignedTo: req.user.id,
     customerName: b.customerName || "",
     phone: b.phone,
     altPhone: b.altPhone || undefined,
@@ -640,6 +659,9 @@ export const convertLead = async (req, res) => {
 export const deleteLead = async (req, res) => {
   const lead = await findOwnLead(req, req.params.id);
   if (!lead) return notFound(res);
+  if (req.user.type !== "admin" && String(lead.createdBy) !== String(req.user.id)) {
+    throw httpError(403, "You can only delete leads that you created");
+  }
   if (lead.status === "converted") {
     throw httpError(409, "Converted leads cannot be deleted");
   }
@@ -788,4 +810,32 @@ export const getSummary = async (req, res) => {
       staleCount: r.stale?.[0]?.n || 0,
     },
   });
+};
+
+
+/* ───────────────────────── assign (admin only) ───────────────────────── */
+
+export const assignLead = async (req, res) => {
+  if (req.user.type !== "admin") throw httpError(403, "Only an admin can assign leads");
+  const lead = await findOwnLead(req, req.params.id);
+  if (!lead) return notFound(res);
+  if (!isOpen(lead)) throw httpError(409, "Only open leads can be assigned");
+
+  const assignee = await EmployeeModel.findOne({
+    _id: req.body.assigneeId,
+    company: lead.company,
+    type: { $in: ["admin", "onsite"] },
+    status: { $ne: "inactive" },
+  }).select("name");
+  if (!assignee) throw httpError(400, "That person cannot be given this lead");
+
+  const current = String(lead.assignedTo || lead.createdBy);
+  if (current !== String(assignee._id)) {
+    lead.assignedTo = assignee._id;
+    if (lead.activities.length < MAX_ACTIVITIES) {
+      lead.activities.push({ type: "system", text: `Assigned to ${assignee.name}` });
+    }
+    await lead.save();
+  }
+  res.json({ success: true, lead: decorate(lead) });
 };

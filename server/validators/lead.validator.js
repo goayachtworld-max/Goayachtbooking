@@ -281,3 +281,7 @@ export const activitySchema = z
 export const convertSchema = z.object({
   bookingId: objectId("Booking"),
 });
+
+export const assignSchema = z.object({
+  assigneeId: z.string().regex(/^[a-f\d]{24}$/i, "Choose a person"),
+});

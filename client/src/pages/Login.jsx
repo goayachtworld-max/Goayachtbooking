@@ -271,18 +271,19 @@ function Login({ onLogin }) {
     setError("");
   };
 
-  const handlePinChange = (e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4));
+  const pinRef = useRef(null);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  // Core login. `pinOverride` lets the PIN box log in the moment the 4th digit is typed.
+  const submitLogin = async (pinOverride) => {
     setError("");
+    const pinValue = pinOverride ?? pin;
     if (!identifier.trim()) { setError("Enter your username or mobile number."); return; }
-    if (authMode === "pin" && pin.length !== 4) { setError("PIN must be exactly 4 digits."); return; }
+    if (authMode === "pin" && pinValue.length !== 4) { setError("PIN must be exactly 4 digits."); return; }
     if (authMode === "password" && !password) { setError("Enter your password."); return; }
 
     setLoading(true);
     try {
-      const credential = authMode === "pin" ? { pin } : { password };
+      const credential = authMode === "pin" ? { pin: pinValue } : { password };
       const response   = await loginAPI(identifier.trim(), credential);
       if (response.status === 200 && response.data?.employee && response.data?.token) {
         const { employee, token } = response.data;
@@ -291,8 +292,20 @@ function Login({ onLogin }) {
         onLogin({ ...employee, token });
         navigate(employee.type === "admin" ? "/admin" : "/bookings");
       } else { setError("Login failed. Please try again."); }
-    } catch (err) { setError(err.response?.data?.message || "Login failed. Try again."); }
+    } catch (err) {
+      setError(err.response?.data?.message || "Login failed. Try again.");
+      if (authMode === "pin") { setPin(""); setTimeout(() => pinRef.current?.focus(), 50); } // wrong PIN: clear it, ready to retype
+    }
     finally { setLoading(false); }
+  };
+
+  const handleSubmit = (e) => { e.preventDefault(); submitLogin(); };
+
+  // 4th digit typed -> sign in automatically (no need to press Sign in)
+  const handlePinChange = (e) => {
+    const value = e.target.value.replace(/\D/g, "").slice(0, 4);
+    setPin(value);
+    if (value.length === 4 && authMode === "pin" && identifier.trim() && !loading) submitLogin(value);
   };
 
   const handleTicketChange = (e) => { if (e.target.value.length <= 6) setTicket(e.target.value.toUpperCase()); };
@@ -597,6 +610,7 @@ function Login({ onLogin }) {
                       inputMode="numeric"
                       className={`${styles.inputField} ${styles.pinField}`}
                       placeholder="• • • •"
+                      ref={pinRef}
                       value={pin}
                       onChange={handlePinChange}
                       disabled={loading}

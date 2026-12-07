@@ -9,6 +9,7 @@ import {
   getLeadAPI,
   updateLeadAPI,
   updateLeadStatusAPI,
+  assignLeadAPI,
   addLeadQuotationAPI,
   addLeadActivityAPI,
   deleteLeadAPI,
@@ -25,6 +26,7 @@ import {
   formatDateTime,
   followUpYmd,
   displayName,
+  personName,
   formatInquiry,
   bookingText,
   paxText,
@@ -183,6 +185,18 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
     if (ok) { setPanel(null); setDoneNote(""); }
   };
 
+  // ── assignee (the assign control is admin-only) ──
+  const [assignTo, setAssignTo] = useState("");
+  const assigneeId = String(lead?.assignedTo || lead?.createdBy || "");
+  const isAdmin = meta?.me?.type === "admin";
+  const assignable = (meta?.people || []).filter(
+    (p) => ["admin", "onsite"].includes(p.type) && (p.company || []).map(String).includes(String(lead?.company))
+  );
+  const saveAssign = async () => {
+    const ok = await run(() => assignLeadAPI(lead._id, assignTo, token), "Lead assigned");
+    if (ok) setAssignTo("");
+  };
+
   const markContacted = () =>
     run(() => updateLeadStatusAPI(lead._id, { status: "contacted" }, token),
       lead.status === "lost" ? "Lead reopened" : "Marked as contacted");
@@ -299,6 +313,7 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
                 {kv("Package", lead.packageInterest)}
                 {kv("Yacht preference", lead.yachtPreferenceName)}
                 {kv("Source", lead.source)}
+                {kv("Created by", String(lead.createdBy) !== assigneeId ? personName(meta, lead.createdBy) : "")}
                 {kv("Last contact", lead.lastContactedAt ? formatDateTime(lead.lastContactedAt) : "")}
                 {kv("Follow-ups sent", lead.followUpCount ? String(lead.followUpCount) : "")}
                 {lead.status === "lost" && kv("Reason", `${LOST_REASONS.find((r) => r.code === lead.lostReason?.code)?.label || ""}${lead.lostReason?.note ? ` — ${lead.lostReason.note}` : ""}`)}
@@ -388,6 +403,23 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
               {/* actions */}
               <div className={styles.section}>
                 <h4 className={styles.sectionTitle}>Actions</h4>
+                <div className={styles.assignRow}>
+                  <span className={styles.k}>Assigned to</span>
+                  {isAdmin && open ? (
+                    <>
+                      <select className={`${styles.select} ${styles.assignSel}`} value={assignTo || assigneeId} onChange={(e) => setAssignTo(e.target.value)}>
+                        {!assignable.some((p) => String(p._id) === assigneeId) && <option value={assigneeId}>{personName(meta, assigneeId) || "—"}</option>}
+                        {assignable.map((p) => (
+                          <option key={p._id} value={p._id}>{p.name} ({p.type === "admin" ? "Admin" : "Staff"})</option>
+                        ))}
+                      </select>
+                      <button type="button" className={`${styles.btn} ${styles.btnPrimary} ${styles.btnSmall}`} disabled={busy || !assignTo || assignTo === assigneeId} onClick={saveAssign}>Assign</button>
+                    </>
+                  ) : (
+                    <strong>{personName(meta, assigneeId) || "—"}</strong>
+                  )}
+                </div>
+
                 <div className={styles.actionRow}>
                   {open && (
                     <>

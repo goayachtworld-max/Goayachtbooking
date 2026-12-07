@@ -32,6 +32,15 @@ function UpdateBooking() {
 
   if (!booking) { navigate("/bookings"); return null; }
 
+  // Back to Bookings showing only THIS booking: its date + its ticket number (last 5 chars of the id)
+  const goToThisBooking = (ymd) => {
+    const date = ymd || booking.date?.split("T")[0] || "";
+    const qs = new URLSearchParams();
+    if (date) qs.set("date", date);
+    qs.set("search", booking._id.slice(-5));
+    navigate(`/bookings?${qs.toString()}`);
+  };
+
   const isConfirmed = booking.status === "confirmed";
   const isCancelled = booking.status === "cancelled";
   const isPending   = booking.status === "pending";
@@ -271,7 +280,7 @@ function UpdateBooking() {
         setLiveBooking((prev) => ({ ...prev, numPeople: Number(numPeople) }));
       }
       toast.success("Booking updated successfully");
-      navigate("/bookings");
+      goToThisBooking(bookingData.date); // show just this booking (its date may have changed)
     } catch (err) {
       toast.error(err?.response?.data?.message || "Failed to update booking");
     } finally {
@@ -561,7 +570,7 @@ function UpdateBooking() {
       {/* Page header */}
       <header className={styles.pageHeader}>
         <div className={styles.pageHeaderInner}>
-          <button className="btn-back-icon" onClick={() => navigate("/bookings")} title="Go back">
+          <button className="btn-back-icon" onClick={() => goToThisBooking()} title="Go back">
             <svg viewBox="0 0 20 20" fill="none"><path d="M12.5 5L7.5 10L12.5 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
           </button>
           <div>

@@ -268,7 +268,7 @@ function App() {
 
             <Route path="/leads" element={
               <ProtectedRoute user={user}>
-                {["admin", "backdesk"].includes(role) ? <Leads /> : <NotFound />}
+                {["admin", "backdesk", "onsite"].includes(role) ? <Leads /> : <NotFound />}
               </ProtectedRoute>
             } />
 

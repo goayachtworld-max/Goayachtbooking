@@ -167,6 +167,10 @@ export const errorMessage = (err, fallback = "Something went wrong") =>
 /* ───────────── display helpers ───────────── */
 
 /** The name when there is one, otherwise the phone number */
+/** Name of a person (employee id) using the people list the server sends with the lead meta. */
+export const personName = (meta, id) =>
+  (meta?.people || []).find((p) => String(p._id) === String(id))?.name || "";
+
 export const displayName = (lead) => (lead?.customerName || "").trim() || lead?.phone || "Lead";
 
 /** "6 adults · 4 kids" (empty when nothing was entered) */

@@ -9,6 +9,7 @@ import {
   quotationSchema,
   activitySchema,
   convertSchema,
+  assignSchema,
 } from "../validators/lead.validator.js";
 import {
   createLead,
@@ -23,6 +24,7 @@ import {
   checkDuplicate,
   getSummary,
   getMeta,
+  assignLead,
 } from "../controllers/lead.controller.js";
 
 const router = express.Router();
@@ -41,6 +43,7 @@ router.get("/", listLeads);
 router.get("/:id", getLead);
 router.patch("/:id", validate(updateLeadSchema), updateLead);
 router.patch("/:id/status", validate(statusSchema), updateLeadStatus);
+router.patch("/:id/assign", validate(assignSchema), assignLead);
 router.post("/:id/quotations", validate(quotationSchema), addQuotation);
 router.post("/:id/activities", validate(activitySchema), addActivity);
 router.post("/:id/convert", validate(convertSchema), convertLead);

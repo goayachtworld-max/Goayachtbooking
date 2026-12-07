@@ -21,6 +21,9 @@ export const updateLeadAPI = (id, data, token) =>
 export const updateLeadStatusAPI = (id, data, token) =>
   apiConnector("PATCH", `${lead.BY_ID_API(id)}/status`, data, json(token));
 
+export const assignLeadAPI = (id, assigneeId, token) =>
+  apiConnector("PATCH", `${lead.BY_ID_API(id)}/assign`, { assigneeId }, json(token));
+
 export const addLeadQuotationAPI = (id, data, token) =>
   apiConnector("POST", `${lead.BY_ID_API(id)}/quotations`, data, json(token));
 
