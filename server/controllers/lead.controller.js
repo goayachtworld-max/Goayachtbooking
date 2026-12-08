@@ -345,12 +345,40 @@ export const listLeads = async (req, res) => {
   else if (q.sort === "event") sort = { preferredDate: 1, createdAt: -1 };
   else if (q.followUpDue === "true" || q.overdue === "true") sort = { nextFollowUpAt: 1 };
 
+  // Default order (no ?sort): 1) open leads, earliest ride first  2) open leads with an overdue follow-up
+  // 3) converted / closed leads last. Undated rides go after dated ones; rides already in the past after those.
+  const smart = !q.sort && q.followUpDue !== "true" && q.overdue !== "true";
+  const todayYmd = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+  const pageQuery = smart
+    ? LeadModel.aggregate([
+        { $match: filter },
+        {
+          $addFields: {
+            _rank: {
+              $cond: [
+                { $not: [{ $in: ["$status", OPEN_STATUSES] }] },
+                2,
+                { $cond: [{ $and: [{ $ne: [{ $ifNull: ["$nextFollowUpAt", null] }, null] }, { $lt: ["$nextFollowUpAt", startOfTodayIST()] }] }, 1, 0] },
+              ],
+            },
+            _ride: {
+              $cond: [
+                { $eq: [{ $ifNull: ["$preferredDate", ""] }, ""] },
+                "8",
+                { $cond: [{ $lt: ["$preferredDate", todayYmd] }, { $concat: ["9", "$preferredDate"] }, "$preferredDate"] },
+              ],
+            },
+          },
+        },
+        { $sort: { _rank: 1, _ride: 1, createdAt: -1, _id: 1 } },
+        { $skip: (page - 1) * limit },
+        { $limit: limit },
+        { $project: { activities: 0, _rank: 0, _ride: 0 } },
+      ])
+    : LeadModel.find(filter).select("-activities").sort(sort).skip((page - 1) * limit).limit(limit);
+
   const [leads, total, statusRows, dueCount, overdueCount] = await Promise.all([
-    LeadModel.find(filter)
-      .select("-activities")
-      .sort(sort)
-      .skip((page - 1) * limit)
-      .limit(limit),
+    pageQuery,
     LeadModel.countDocuments(filter),
     LeadModel.aggregate([{ $match: base }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
     LeadModel.countDocuments({

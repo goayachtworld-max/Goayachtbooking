@@ -18,8 +18,6 @@ import {
   budgetText,
   bookingText,
   dueInfo,
-  inr,
-  latestQuotation,
   waLink,
   followUpMessage,
   errorMessage,
@@ -80,7 +78,7 @@ export default function Leads() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [staleOnly, setStaleOnly] = useState(false);
-  const [sort, setSort] = useState("newest");
+  const [sort, setSort] = useState("smart");
   const [createdFrom, setCreatedFrom] = useState("");
   const [createdTo, setCreatedTo] = useState("");
   const [eventFrom, setEventFrom] = useState("");
@@ -131,7 +129,7 @@ export default function Leads() {
           company: company || undefined,
           q: debouncedSearch || undefined,
           stale: staleOnly ? "true" : undefined,
-          sort: sort !== "newest" ? sort : undefined,
+          sort: sort !== "smart" ? sort : undefined,
           createdFrom: createdFrom || undefined,
           createdTo: createdTo || undefined,
           eventFrom: eventFrom || undefined,
@@ -158,7 +156,7 @@ export default function Leads() {
   };
   const resetPage = (setter) => (v) => { setter(v); setPage(1); };
 
-  const anyMoreFilter = createdFrom || createdTo || eventFrom || eventTo || staleOnly || sort !== "newest";
+  const anyMoreFilter = createdFrom || createdTo || eventFrom || eventTo || staleOnly || sort !== "smart";
 
   const clearAll = () => {
     setView(""); setSource(""); setCompany(""); setSearch(""); setDebouncedSearch("");
@@ -287,6 +285,7 @@ export default function Leads() {
               <div>
                 <div className={styles.label}>Sort</div>
                 <select className={styles.select} value={sort} onChange={(e) => resetPage(setSort)(e.target.value)}>
+                  <option value="smart">Earliest ride first (default)</option>
                   <option value="newest">Newest first</option>
                   <option value="oldest">Oldest first</option>
                   <option value="event">Booking date (soonest)</option>
@@ -314,58 +313,50 @@ export default function Leads() {
           <div className={styles.leadList} style={{ opacity: loading && data.leads.length ? 0.6 : 1 }}>
             {data.leads.map((l) => {
               const sm = STATUS_META[l.status] || STATUS_META.new;
-              const quote = latestQuotation(l);
               const due = dueInfo(l);
               const open = OPEN_STATUSES.includes(l.status);
               const budget = budgetText(l);
-              const guests = paxText(l);
-              const sub = [l.yachtPreferenceName || "Any yacht", guests].filter(Boolean).join(" · ");
+              const sub = [l.yachtPreferenceName || "Any yacht", paxText(l)].filter(Boolean).join(" · ");
+              const assigneeId = String(l.assignedTo || l.createdBy || "");
+              const assigneeName = assigneeId && assigneeId !== String(meta?.me?.id) ? personName(meta, assigneeId) : "";
+              // "In 3 days" -> "Due in 3 days", "Tomorrow" -> "Due tomorrow"; overdue / today keep their wording
+              const dueLabel = !due || due.tone === "none" ? "" : due.tone === "soon" ? `Due ${due.text.charAt(0).toLowerCase()}${due.text.slice(1)}` : due.text;
+              const stop = (e) => e.stopPropagation();
               return (
                 <div key={l._id} className={`${styles.leadRow} ${open ? "" : styles.leadRowDim}`} onClick={() => setDetailId(l._id)}>
-                  <div className={styles.leadTop}>
-                    <h3 className={styles.leadName}>{displayName(l)}</h3>
-                    <span className={styles.statusPill} style={{ background: sm.bg, color: sm.color, borderColor: sm.color + "55" }}>
-                      <span className={styles.statusDot} />{sm.label}
-                    </span>
+                  <div className={styles.cardTop}>
+                    <div className={styles.cardWho}>
+                      <span className={styles.cardName}>{displayName(l)}</span>
+                      {l.phone && <a className={styles.cardPhone} href={`tel:${l.phone}`} onClick={stop}>{l.phone}</a>}
+                    </div>
+                    {dueLabel && <span className={`${styles.dueText} ${DUE_CLASS[due.tone]}`}>{dueLabel}</span>}
                   </div>
                   <div className={styles.leadYacht}>{sub}</div>
-                  <div className={styles.leadMeta}>
-                    {budget && <span>{budget}</span>}
-                    {l.preferredDate && <span><strong>{bookingText(l)}</strong></span>}
-                    {quote && <span>Quoted {inr(quote.amount)}</span>}
-                    {due && <span className={`${styles.dueText} ${DUE_CLASS[due.tone]}`}>{due.text}</span>}
-                    {l.source && <span>· {l.source}</span>}
-                    {personName(meta, l.assignedTo || l.createdBy) && <span>· 👤 {personName(meta, l.assignedTo || l.createdBy)}</span>}
-                  </div>
-                  {open && (
-                    <div className={styles.leadActions}>
-                      <a
-                        className={`${styles.btn} ${styles.btnGreen} ${styles.btnSmall}`}
-                        style={{ textDecoration: "none" }}
-                        href={waLink(l.phone, followUpMessage(l))}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        WhatsApp
-                      </a>
-                      <a
-                        className={`${styles.btn} ${styles.btnGhost} ${styles.btnSmall}`}
-                        style={{ textDecoration: "none" }}
-                        href={`tel:${l.phone}`}
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        Call
-                      </a>
-                      <button
-                        type="button"
-                        className={`${styles.btn} ${styles.btnGhost} ${styles.btnSmall}`}
-                        onClick={(e) => { e.stopPropagation(); setFormLead(l); }}
-                      >
-                        Edit
-                      </button>
+                  {budget && <div className={styles.cardLine}>{budget}</div>}
+                  {l.preferredDate && <div className={styles.cardLine}><strong>{bookingText(l)}</strong></div>}
+                  <div className={styles.cardFoot}>
+                    <div className={styles.cardIcons}>
+                      {open && (
+                        <>
+                          <a className={`${styles.iconBtn} ${styles.iconWa}`} href={waLink(l.phone, followUpMessage(l))} target="_blank" rel="noopener noreferrer" title="WhatsApp" aria-label="WhatsApp" onClick={stop}>
+                            <MessageCircle size={19} />
+                          </a>
+                          <a className={styles.iconBtn} href={`tel:${l.phone}`} title="Call" aria-label="Call" onClick={stop}>
+                            <Phone size={18} />
+                          </a>
+                          <button type="button" className={styles.iconBtn} title="Edit" aria-label="Edit" onClick={(e) => { stop(e); setFormLead(l); }}>
+                            <Pencil size={18} />
+                          </button>
+                        </>
+                      )}
                     </div>
-                  )}
+                    <div className={styles.cardRight}>
+                      {assigneeName && <span className={styles.cardAssignee}>👤 {assigneeName}</span>}
+                      <span className={styles.statusPill} style={{ background: sm.bg, color: sm.color, borderColor: sm.color + "55" }}>
+                        <span className={styles.statusDot} />{sm.label}
+                      </span>
+                    </div>
+                  </div>
                 </div>
               );
             })}
