@@ -385,7 +385,7 @@ function Login({ onLogin }) {
                 </div>
                 {!pass.isPending&&pass.pendingAmount>0&&(<div className={styles.passRow}><span className={styles.passLabel}>Balance Due</span><span className={styles.pendingAmount}>₹{pass.pendingAmount}/-</span></div>)}
                 {pass.inclusions.length>0&&(<><p className={styles.passSection}>Inclusions</p><div className={styles.inclusionList}>{pass.inclusions.map(i=><span key={i} className={styles.inclusionChip}>{i}</span>)}</div></>)}
-                {pass.paidServices.length>0&&(<><p className={styles.passSection}>Add Ons</p><div className={styles.inclusionList}>{pass.paidServices.map(i=><span key={i} className={styles.inclusionChip}>{i}</span>)}</div></>)}
+                {pass.paidServices.length>0&&(<><p className={styles.passSection}>Add-Ons</p><div className={styles.inclusionList}>{pass.paidServices.map(i=><span key={i} className={styles.inclusionChip}>{i}</span>)}</div></>)}
                 {pass.notes&&(<><p className={styles.passSection}>Notes</p><div className={styles.notesBox}>{pass.notes}</div></>)}
                 <div className={styles.disclaimerBox}>{pass.disclaimer.split("\n").map((line,i)=><div key={i}>{line}</div>)}</div>
               </div>

@@ -16,6 +16,9 @@ const notificationSchema = new mongoose.Schema({
       "booking_status_updated",
       "payment_received",
       "lead_followup_due",
+      "lead_created",
+      "lead_activity",
+      "lead_assigned",
     ],
   },
   bookingId: {

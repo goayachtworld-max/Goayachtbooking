@@ -13,6 +13,7 @@ import {
   OPEN_STATUSES,
   SOURCES,
   displayName,
+  personName,
   paxText,
   budgetText,
   bookingText,
@@ -70,7 +71,7 @@ export default function Leads() {
   const [params, setParams] = useSearchParams();
 
   const [tab, setTab] = useState("leads"); // leads | summary
-  const [meta, setMeta] = useState({ companies: [], yachts: [] });
+  const [meta, setMeta] = useState({ companies: [], yachts: [], people: [], me: null });
 
   // filters
   const [view, setView] = useState(params.get("due") === "1" ? "due" : "");
@@ -94,7 +95,7 @@ export default function Leads() {
 
   // dialogs
   const [formLead, setFormLead] = useState(undefined); // undefined=closed, null=new, object=edit
-  const [detailId, setDetailId] = useState(null);
+  const [detailId, setDetailId] = useState(params.get("lead") || null); // /leads?lead=<id> opens that lead (from a notification)
 
   const multiCompany = meta.companies.length > 1;
   const reqId = useRef(0);
@@ -103,7 +104,7 @@ export default function Leads() {
     (async () => {
       try {
         const res = await getLeadMetaAPI(token);
-        setMeta({ companies: res.data.companies || [], yachts: res.data.yachts || [] });
+        setMeta({ companies: res.data.companies || [], yachts: res.data.yachts || [], people: res.data.people || [], me: res.data.me || null });
       } catch {
         /* the form still works for single-company users without it */
       }
@@ -334,6 +335,7 @@ export default function Leads() {
                     {quote && <span>Quoted {inr(quote.amount)}</span>}
                     {due && <span className={`${styles.dueText} ${DUE_CLASS[due.tone]}`}>{due.text}</span>}
                     {l.source && <span>· {l.source}</span>}
+                    {personName(meta, l.assignedTo || l.createdBy) && <span>· 👤 {personName(meta, l.assignedTo || l.createdBy)}</span>}
                   </div>
                   {open && (
                     <div className={styles.leadActions}>
@@ -398,7 +400,7 @@ export default function Leads() {
           key={detailId}
           leadId={detailId}
           meta={meta}
-          onClose={() => setDetailId(null)}
+          onClose={() => { setDetailId(null); if (params.get("lead")) setParams({}, { replace: true }); }}
           onChanged={load}
           onEdit={(l) => { setDetailId(null); setFormLead(l); }}
         />

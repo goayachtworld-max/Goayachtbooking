@@ -176,6 +176,12 @@ function typeInfo(n) {
         return { color: "#16a34a", bg: "#f0fdf4", label: "Confirmed", icon: Icons.confirmed };
     if (n.type === "lead_followup_due")
         return { color: "#7c3aed", bg: "#f3ebff", label: "Lead follow-up", icon: Icons.info };
+    if (n.type === "lead_created")
+        return { color: "#0d9488", bg: "#f0fdfa", label: "New lead", icon: Icons.info };
+    if (n.type === "lead_activity")
+        return { color: "#7c3aed", bg: "#f3ebff", label: "Lead update", icon: Icons.info };
+    if (n.type === "lead_assigned")
+        return { color: "#ea580c", bg: "#fff7ed", label: "Lead assigned", icon: Icons.info };
     if (n.type === "slot_locked")
         return { color: "#d97706", bg: "#fffbeb", label: "Slot Blocked", icon: Icons.slotBlocked };
     if (n.type === "booking_created" || title.includes("PENDING"))
@@ -268,6 +274,10 @@ export default function NotificationsPage() {
 
         if (n.type === "lead_followup_due") {
             navigate("/leads?due=1");
+            return;
+        }
+        if (["lead_created", "lead_activity", "lead_assigned"].includes(n.type)) {
+            navigate(n.leadId ? `/leads?lead=${n.leadId}` : "/leads");
             return;
         }
 

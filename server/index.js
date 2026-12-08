@@ -83,11 +83,8 @@ connectDB().then(() => {
     // In development OTPs are just printed to the console (no WA needed).
     initWhatsApp();
 
-    // Daily lead follow-up reminders (09:00 IST)
-    if (LEADS_ENABLED) {
-      import("./cron/leadFollowup.js").catch((err) =>
-        console.error("❌ Could not start lead follow-up job:", err.message)
-      );
-    }
+    // Daily lead follow-up reminders are switched OFF on purpose (only staff-activity and
+    // assignment notifications are sent for leads). To bring them back, re-enable the block below:
+    // if (LEADS_ENABLED) import("./cron/leadFollowup.js").catch((err) => console.error("Could not start lead follow-up job:", err.message));
   });
 });

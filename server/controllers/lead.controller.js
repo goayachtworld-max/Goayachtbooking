@@ -4,6 +4,8 @@ import { BookingModel } from "../models/booking.model.js";
 import { YachtModel } from "../models/yacht.model.js";
 import { CompanyModel } from "../models/company.model.js";
 import { EmployeeModel } from "../models/employee.model.js";
+import { NotificationModel } from "../models/notification.model.js";
+import { getIO } from "../socket.js";
 import {
   OPEN_STATUSES,
   ALL_STATUSES,
@@ -30,6 +32,46 @@ import {
    - backdesk : only leads they created
    A lead's assignee is assignedTo, or its creator when assignedTo is empty.
    ────────────────────────────────────────────────────────────── */
+
+/* ───────────── notifications (kept deliberately small) ─────────────
+   1. staff creates / acts on a lead  -> the admins of that company
+   2. admin assigns a lead to staff   -> that staff member
+   Nothing else is notified: no follow-up reminders, nothing for admin/backdesk actions. */
+const sendLeadNotification = async ({ company, recipients, title, message, type, leadId, actorId }) => {
+  try {
+    const ids = [...new Set(recipients.map(String))].filter((id) => id !== String(actorId));
+    if (!ids.length) return;
+    const notification = await NotificationModel.create({ company, title, message, type, leadId, recipients: ids, createdBy: actorId });
+    try {
+      const io = getIO();
+      ids.forEach((id) => io.to(id).emit("notification:new", notification));
+    } catch {
+      // socket not ready: it is saved and shows in the bell anyway
+    }
+  } catch (err) {
+    console.error("[leads] notification failed:", err.message); // never block the real action
+  }
+};
+
+/** Tell the company's admins what a STAFF member just did. Does nothing for anyone else. */
+const notifyAdmins = (req, lead, action, type = "lead_activity") => {
+  if (req.user.type !== "onsite") return;
+  (async () => {
+    const [admins, actor] = await Promise.all([
+      EmployeeModel.find({ type: "admin", company: lead.company, status: { $ne: "inactive" } }).distinct("_id"),
+      EmployeeModel.findById(req.user.id).select("name").lean(),
+    ]);
+    await sendLeadNotification({
+      company: lead.company,
+      recipients: admins,
+      title: type === "lead_created" ? "New lead" : "Lead update",
+      message: `${actor?.name || "Staff"} ${action}: ${lead.customerName || lead.phone || "a lead"}`,
+      type,
+      leadId: lead._id,
+      actorId: req.user.id,
+    });
+  })().catch((err) => console.error("[leads] notification failed:", err.message));
+};
 
 const MAX_ACTIVITIES = 500;
 const MAX_QUOTATIONS = 50;
@@ -201,6 +243,7 @@ export const createLead = async (req, res) => {
   await lead.save();
 
   console.log(`[leads] created ${lead._id} by ${req.user.id}`);
+  notifyAdmins(req, lead, "added a new lead", "lead_created");
   res.status(201).json({ success: true, lead: decorate(lead) });
 };
 
@@ -429,6 +472,7 @@ export const updateLead = async (req, res) => {
   }
 
   await lead.save();
+  notifyAdmins(req, lead, "edited a lead");
   res.json({ success: true, lead: decorate(lead) });
 };
 
@@ -489,6 +533,7 @@ export const updateLeadStatus = async (req, res) => {
   }
 
   await lead.save();
+  notifyAdmins(req, lead, `moved a lead to "${String(lead.status).replace(/_/g, " ")}"`);
   res.json({ success: true, lead: decorate(lead) });
 };
 
@@ -543,6 +588,7 @@ export const addQuotation = async (req, res) => {
   );
 
   await lead.save();
+  notifyAdmins(req, lead, "recorded a quotation");
   res.status(201).json({ success: true, lead: decorate(lead) });
 };
 
@@ -586,6 +632,7 @@ export const addActivity = async (req, res) => {
   }
 
   await lead.save();
+  notifyAdmins(req, lead, "added a note");
   res.status(201).json({ success: true, lead: decorate(lead) });
 };
 
@@ -651,6 +698,7 @@ export const convertLead = async (req, res) => {
   );
   if (!updated) throw httpError(409, "This lead was just updated. Please refresh and try again.");
 
+  notifyAdmins(req, updated, "converted a lead to a booking");
   res.json({ success: true, lead: decorate(updated) });
 };
 
@@ -670,6 +718,7 @@ export const deleteLead = async (req, res) => {
   lead.nextFollowUpAt = null;
   await lead.save();
   console.log(`[leads] deleted ${lead._id} by ${req.user.id}`);
+  notifyAdmins(req, lead, "deleted a lead");
   res.json({ success: true, message: "Lead deleted" });
 };
 
@@ -826,7 +875,7 @@ export const assignLead = async (req, res) => {
     company: lead.company,
     type: { $in: ["admin", "onsite"] },
     status: { $ne: "inactive" },
-  }).select("name");
+  }).select("name type");
   if (!assignee) throw httpError(400, "That person cannot be given this lead");
 
   const current = String(lead.assignedTo || lead.createdBy);
@@ -836,6 +885,17 @@ export const assignLead = async (req, res) => {
       lead.activities.push({ type: "system", text: `Assigned to ${assignee.name}` });
     }
     await lead.save();
+  }
+  if (assignee.type === "onsite" && current !== String(assignee._id)) {
+    sendLeadNotification({
+      company: lead.company,
+      recipients: [assignee._id],
+      title: "New lead assigned",
+      message: `A lead was assigned to you: ${lead.customerName || lead.phone || "a lead"}`,
+      type: "lead_assigned",
+      leadId: lead._id,
+      actorId: req.user.id,
+    });
   }
   res.json({ success: true, lead: decorate(lead) });
 };
