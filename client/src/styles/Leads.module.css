@@ -403,4 +403,11 @@ select.fInp { cursor: pointer; }
   background: #fff; color: var(--ink); border: 1.5px solid var(--line); cursor: pointer; text-decoration: none; padding: 0; font-family: inherit;
 }
 .iconBtn:active { transform: scale(0.94); }
-.iconWa { background: #16a34a; border-color: #16a34a; color: #fff; }
+.iconWa {border-color: #16a34a; color: #fff; }
+
+/* Lead card: line 1 = name + due + status tag, line 2 = phone number */
+.cardTop { gap: 10px; }
+.cardWho .cardName { min-width: 4.5em; }
+.cardWho .dueText { font-size: 0.82rem; white-space: nowrap; flex: 0 0 auto; }
+.cardPhoneLine { margin-top: 3px; }
+.cardPhoneLine .cardPhone { display: inline-block; padding: 2px 0; }
