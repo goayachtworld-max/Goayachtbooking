@@ -32,7 +32,6 @@ import {
   paxText,
   budgetText,
   inr,
-  occasionText,
   latestQuotation,
   waLink,
   followUpMessage,
@@ -306,13 +305,10 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
                 {kv("Inquiry date | time", formatInquiry(lead.createdAt))}
                 {kv("Booking date | time", bookingText(lead))}
                 {kv("Guests", paxText(lead))}
-                {kv("Occasion", occasionText(lead))}
                 {kv("Budget", budgetText(lead))}
                 {kv("Alternate phone", lead.altPhone)}
                 {kv("Email", lead.email)}
-                {kv("Package", lead.packageInterest)}
                 {kv("Yacht preference", lead.yachtPreferenceName)}
-                {kv("Source", lead.source)}
                 {kv("Created by", String(lead.createdBy) !== assigneeId ? personName(meta, lead.createdBy) : "")}
                 {kv("Last contact", lead.lastContactedAt ? formatDateTime(lead.lastContactedAt) : "")}
                 {kv("Follow-ups sent", lead.followUpCount ? String(lead.followUpCount) : "")}

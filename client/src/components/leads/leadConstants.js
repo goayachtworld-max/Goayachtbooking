@@ -146,7 +146,7 @@ export const followUpMessage = (lead) => {
   const people = lead?.pax > 0 ? ` for ${lead.pax} ${lead.pax === 1 ? "person" : "people"}` : "";
   const when = lead?.preferredDate ? ` on ${formatYmd(lead.preferredDate)}` : "";
   return (
-    `Hello ${first}, this is a follow-up on your yacht inquiry${people}${when}. ` +
+    `Hello, this is a follow-up on your yacht inquiry${people}${when}. ` +
     `Any update from your side? Happy to help with dates, pricing or anything else you need.`
   );
 };

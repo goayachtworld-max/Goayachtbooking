@@ -327,9 +327,16 @@ export const listLeads = async (req, res) => {
 
   const endToday = endOfTodayIST();
   if (q.followUpDue === "true") {
+    // "Due today": follow-up date is today (overdue ones live under Overdue)
     filter.status = { $in: OPEN_STATUSES };
-    filter.nextFollowUpAt = { $ne: null, $lte: endToday };
+    filter.nextFollowUpAt = { $gte: startOfTodayIST(), $lte: endToday };
   }
+  if (q.followUps === "true") {
+    // "Follow-ups": every open lead with a follow-up from today onwards, soonest first
+    filter.status = { $in: OPEN_STATUSES };
+    filter.nextFollowUpAt = { $gte: startOfTodayIST() };
+  }
+  if (q.convertedToday === "true") filter.convertedAt = { $gte: startOfTodayIST() }; // leads converted today
   if (q.overdue === "true") {
     filter.status = { $in: OPEN_STATUSES };
     filter.nextFollowUpAt = { $ne: null, $lt: startOfTodayIST() };
@@ -343,11 +350,11 @@ export const listLeads = async (req, res) => {
   let sort = { createdAt: -1 };
   if (q.sort === "oldest") sort = { createdAt: 1 };
   else if (q.sort === "event") sort = { preferredDate: 1, createdAt: -1 };
-  else if (q.followUpDue === "true" || q.overdue === "true") sort = { nextFollowUpAt: 1 };
+  else if (q.followUpDue === "true" || q.overdue === "true" || q.followUps === "true") sort = { nextFollowUpAt: 1, createdAt: -1 };
 
   // Default order (no ?sort): 1) open leads, earliest ride first  2) open leads with an overdue follow-up
   // 3) converted / closed leads last. Undated rides go after dated ones; rides already in the past after those.
-  const smart = !q.sort && q.followUpDue !== "true" && q.overdue !== "true";
+  const smart = !q.sort && q.followUpDue !== "true" && q.overdue !== "true" && q.followUps !== "true";
   const todayYmd = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
   const pageQuery = smart
     ? LeadModel.aggregate([
@@ -377,20 +384,22 @@ export const listLeads = async (req, res) => {
       ])
     : LeadModel.find(filter).select("-activities").sort(sort).skip((page - 1) * limit).limit(limit);
 
-  const [leads, total, statusRows, dueCount, overdueCount] = await Promise.all([
+  const [leads, total, statusRows, dueCount, overdueCount, convertedToday, followUpCount] = await Promise.all([
     pageQuery,
     LeadModel.countDocuments(filter),
     LeadModel.aggregate([{ $match: base }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
     LeadModel.countDocuments({
       ...base,
       status: { $in: OPEN_STATUSES },
-      nextFollowUpAt: { $ne: null, $lte: endToday },
+      nextFollowUpAt: { $gte: startOfTodayIST(), $lte: endToday },
     }),
     LeadModel.countDocuments({
       ...base,
       status: { $in: OPEN_STATUSES },
       nextFollowUpAt: { $ne: null, $lt: startOfTodayIST() },
     }),
+    LeadModel.countDocuments(ownScope(req, { status: "converted", convertedAt: { $gte: startOfTodayIST() } })),
+    LeadModel.countDocuments({ ...base, status: { $in: OPEN_STATUSES }, nextFollowUpAt: { $gte: startOfTodayIST() } }),
   ]);
 
   const counts = { all: 0 };
@@ -409,6 +418,8 @@ export const listLeads = async (req, res) => {
     counts,
     dueCount,
     overdueCount,
+    convertedToday,
+    followUpCount,
   });
 };
 

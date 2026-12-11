@@ -10,8 +10,6 @@ import {
   checkLeadDuplicateAPI,
 } from "../../services/operations/leadAPI";
 import {
-  SOURCES,
-  OCCASIONS,
   STATUS_META,
   addDaysYmd,
   todayIST,
@@ -137,7 +135,7 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
   const [error, setError] = useState("");
   const [dupWarn, setDupWarn] = useState("");
   const [showMore, setShowMore] = useState(
-    editing && !!(lead.altPhone || lead.email || lead.packageInterest || lead.occasion || lead.source)
+    editing && !!(lead.altPhone || lead.email)
   );
   const nameRef = useRef(null);
 
@@ -516,34 +514,14 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
           {/* ── Everything else ── */}
           <div style={{ margin: "12px 0 0" }}>
             <button type="button" className={`${styles.fExtToggle} ${showMore ? styles.fExtOpen : ""}`} onClick={() => setShowMore((v) => !v)} aria-expanded={showMore}>
-              {showMore ? "▲ Less" : "▼ More: occasion, source, package, contact…"}
+              {showMore ? "▲ Less" : "▼ More: alternate phone, email"}
             </button>
           </div>
 
           {showMore && (
             <div style={{ marginTop: 12 }}>
-              <Panel dot="#8b5cf6" title="More Details">
+              <Panel dot="#8b5cf6" title="Contact Details">
                 <div className={styles.fG2}>
-                  <Field label="Occasion" span2>
-                    <div className={styles.fChips} style={{ marginTop: 0 }}>
-                      {OCCASIONS.map((o) => (
-                        <button key={o} type="button" className={chip(form.occasion === o)} onClick={() => setForm((f) => ({ ...f, occasion: f.occasion === o ? "" : o }))}>{o}</button>
-                      ))}
-                    </div>
-                    {form.occasion === "Other" && (
-                      <input className={styles.fInp} style={{ marginTop: 8 }} value={form.occasionOther} onChange={set("occasionOther")} maxLength={100} placeholder="Describe the occasion" />
-                    )}
-                  </Field>
-                  <Field label="Source" span2>
-                    <div className={styles.fChips} style={{ marginTop: 0 }}>
-                      {SOURCES.map((x) => (
-                        <button key={x} type="button" className={chip(form.source === x)} onClick={() => setForm((f) => ({ ...f, source: f.source === x ? "" : x }))}>{x}</button>
-                      ))}
-                    </div>
-                  </Field>
-                  <Field label="Package" span2>
-                    <input className={styles.fInp} value={form.packageInterest} onChange={set("packageInterest")} maxLength={200} placeholder="e.g. Birthday celebration" />
-                  </Field>
                   <Field label="Alternate phone">
                     <input className={styles.fInp} type="tel" inputMode="tel" value={form.altPhone} onChange={set("altPhone")} placeholder="+91 00000 00000" />
                   </Field>

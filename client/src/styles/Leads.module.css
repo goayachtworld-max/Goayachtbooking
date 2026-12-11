@@ -48,21 +48,30 @@
 }
 .bannerActive { background: #ffedd0; border-color: #f59e0b; }
 
-.pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+/* tabs: one soft tray, the active tab is a solid chip inside it */
+.pills { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 10px; padding: 4px; background: #eaeff5; border-radius: 14px; }
+.pillsExtra { display: contents; } /* desktop: all tabs in one flowing row */
+.pillMore { display: none; }
 .pill {
-  flex: 0 0 auto; border: 1.5px solid var(--line); background: #fff; color: var(--ink);
-  border-radius: 999px; padding: 6px 12px; font-weight: 700; font-size: 0.78rem; cursor: pointer;
-  font-family: inherit; white-space: nowrap;
+  flex: 1 1 auto; border: 0; background: transparent; color: #526173; border-radius: 10px;
+  padding: 8px 12px; font-weight: 700; font-size: 0.8rem; cursor: pointer; font-family: inherit; white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
 }
-.pillActive { background: var(--brand); color: #fff; border-color: var(--brand); }
-.pillCount { opacity: 0.8; margin-left: 4px; font-weight: 600; }
-/* phones: all tabs visible, 4 per row, no scrolling */
+.pill:hover { background: rgba(255, 255, 255, 0.7); color: var(--ink); }
+.pillActive, .pillActive:hover { background: var(--brand); color: #fff; box-shadow: 0 2px 6px rgba(29, 111, 164, 0.35); }
+/* phones: first 5 tabs + a small arrow; the other 3 drop onto the next line inside the same tray */
 @media (max-width: 600px) {
-  .pills { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .pill { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 46px; padding: 5px 3px; border-radius: 12px; white-space: normal; text-align: center; line-height: 1.15; }
-  .pillTx { font-size: 0.7rem; }
-  .pillCount { margin: 0; font-size: 0.82rem; font-weight: 800; opacity: 1; }
+  .pills { display: grid; grid-template-columns: repeat(5, 1fr) 30px; gap: 3px; padding: 3px; border-radius: 12px; }
+  .pill { display: flex; align-items: center; justify-content: center; min-height: 38px; padding: 4px 2px; white-space: normal; text-align: center; line-height: 1.1; }
+  .pillTx { font-size: 0.68rem; }
+  .pillMore { display: flex; align-items: center; justify-content: center; border: 0; background: transparent; color: #526173; border-radius: 10px; padding: 0; cursor: pointer; }
+  .pillMore svg { transition: transform 0.2s; }
+  .pillsOpen .pillMore svg { transform: rotate(180deg); }
+  .pillsExtra { display: none; }
+  .pillsOpen .pillsExtra { display: grid; grid-column: 1 / -1; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; padding-top: 3px; border-top: 1px solid rgba(82, 97, 115, 0.18); margin-top: 1px; }
+  .pillsOpen .pillsExtra .pill { min-height: 36px; }
 }
+.pillCount { opacity: 0.8; margin-left: 4px; font-weight: 600; }
 
 .filterRow { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .filterRow > * { flex: 1 1 140px; }
@@ -226,7 +235,7 @@
   .statCards { gap: 8px; }
   .statCard { padding: 0.8rem 0.85rem 0.7rem; }
   .statValue { font-size: 1.5rem; }
-  .statLabel { font-size: 0.55rem; }
+  .statLabel { font-size: 0.55rem; white-space: normal; line-height: 1.15; }
   .statIcon { width: 30px; height: 30px; border-radius: 8px; }
 }
 @media (max-width: 480px) {
@@ -411,3 +420,18 @@ select.fInp { cursor: pointer; }
 .cardWho .dueText { font-size: 0.82rem; white-space: nowrap; flex: 0 0 auto; }
 .cardPhoneLine { margin-top: 3px; }
 .cardPhoneLine .cardPhone { display: inline-block; padding: 2px 0; }
+/* ── spacing: tidy rhythm on phones, wider 2-column cards on tablets / desktop ── */
+@media (max-width: 600px) {
+  .page { padding: 10px 10px 84px; }
+  .statCards, .pills, .searchRow { margin-bottom: 8px; }
+  .leadRow { padding: 12px 12px; }
+  .cardFoot { margin-top: 8px; }
+}
+@media (min-width: 768px) {
+  .page { max-width: 1100px; padding: 18px 20px 40px; }
+  .statCards, .pills, .searchRow { margin-bottom: 14px; }
+  .leadList { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; background: transparent; border: 0; border-radius: 0; overflow: visible; }
+  .leadRow, .leadRow:first-child { background: #fff; border: 1.5px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .leadRowDim, .leadRowDim:first-child { background: #f8fafc; }
+  .leadRow:hover { border-color: #b8c7d6; box-shadow: 0 4px 14px rgba(10, 45, 74, 0.08); }
+}

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { MessageCircle, Phone, Pencil, SlidersHorizontal } from "lucide-react";
+import { MessageCircle, Phone, Pencil, SlidersHorizontal, ChevronDown } from "lucide-react";
 import BookingDatePicker from "../components/BookingDatePicker";
 import styles from "../styles/Leads.module.css";
 import { getLeadsAPI, getLeadMetaAPI } from "../services/operations/leadAPI";
@@ -57,7 +57,9 @@ const Icon = {
 const viewParams = (view) => {
   if (view === "open") return { status: "open" };
   if (view === "due") return { followUpDue: "true" };
+  if (view === "followups") return { followUps: "true" };
   if (view === "overdue") return { overdue: "true" };
+  if (view === "converted_today") return { status: "converted", convertedToday: "true" };
   if (view) return { status: view };
   return {};
 };
@@ -93,6 +95,7 @@ export default function Leads() {
 
   // dialogs
   const [formLead, setFormLead] = useState(undefined); // undefined=closed, null=new, object=edit
+  const [pillsOpen, setPillsOpen] = useState(false);
   const [detailId, setDetailId] = useState(params.get("lead") || null); // /leads?lead=<id> opens that lead (from a notification)
 
   const multiCompany = meta.companies.length > 1;
@@ -170,9 +173,9 @@ export default function Leads() {
 
   const cards = [
     { key: "open", label: "Open", title: "Open leads", value: openCount, accent: "#3b82f6", icon: <Icon.People /> },
-    { key: "due", label: "Follow-ups", title: "Follow-ups due", value: data.dueCount, accent: "#f59e0b", icon: <Icon.Clock /> },
+    { key: "followups", label: "Follow-ups", title: "Open leads with a follow-up planned (today first)", value: data.followUpCount || 0, accent: "#f59e0b", icon: <Icon.Clock /> },
     { key: "overdue", label: "Overdue", title: "Overdue follow-ups", value: data.overdueCount, accent: "#ef4444", icon: <Icon.Alert /> },
-    { key: "converted", label: "Converted", title: "Converted to bookings", value: counts.converted || 0, accent: "#10b981", icon: <Icon.Check /> },
+    { key: "converted_today", label: "Converted today", title: "Leads converted today", value: data.convertedToday || 0, accent: "#10b981", icon: <Icon.Check /> },
   ];
 
   return (
@@ -222,6 +225,28 @@ export default function Leads() {
             ))}
           </div>
 
+          {(() => {
+            // order: All, Due today, New, Contacted, Converted | Not interested, Completed
+            const tabs = [["", "All"], ["due", "DueToday"], ...["new", "contacted", "converted", "lost", "completed"].map((k) => [k, STATUS_META[k].label])];
+            const pick = (k) => { setView(k); setPage(1); if (params.get("due")) setParams({}, { replace: true }); };
+            const btn = ([k, label]) => (
+              <button key={k || "all"} type="button" className={`${styles.pill} ${view === k ? styles.pillActive : ""}`} onClick={() => pick(k)}>
+                <span className={styles.pillTx}>{label}</span>
+              </button>
+            );
+            const extraActive = tabs.slice(5).some(([k]) => k === view);
+            return (
+              <div className={`${styles.pills} ${pillsOpen || extraActive ? styles.pillsOpen : ""}`}>
+                {tabs.slice(0, 5).map(btn)}
+                {/* phones: the last 3 tabs sit behind this small arrow */}
+                <button type="button" className={styles.pillMore} aria-label="More tabs" aria-expanded={pillsOpen || extraActive} onClick={() => setPillsOpen((v) => !v)}>
+                  <ChevronDown size={16} />
+                </button>
+                <div className={styles.pillsExtra}>{tabs.slice(5).map(btn)}</div>
+              </div>
+            );
+          })()}
+
           <div className={styles.searchRow}>
             <input
               className={`${styles.input} ${styles.searchInput}`}
@@ -244,20 +269,6 @@ export default function Leads() {
               <span className={styles.filterTx}>{showMore ? "Fewer filters" : `Filters${anyMoreFilter || source || company ? " •" : ""}`}</span>
               <span className={styles.filterTxShort}>Filters</span>
             </button>
-          </div>
-
-          <div className={styles.pills}>
-            {[["", "All", counts.all || 0], ["due", "Due today", data.dueCount], ...STATUS_ORDER.filter((k) => k !== "quotation_sent").map((k) => [k, STATUS_META[k].label, counts[k] || 0])].map(([k, label, n]) => (
-              <button
-                key={k || "all"}
-                type="button"
-                className={`${styles.pill} ${view === k ? styles.pillActive : ""}`}
-                onClick={() => { setView(k); setPage(1); if (params.get("due")) setParams({}, { replace: true }); }}
-              >
-                <span className={styles.pillTx}>{label}</span>
-                {/* <span className={styles.pillCount}>{n}</span> */}
-              </button>
-            ))}
           </div>
 
           {showMore && (
