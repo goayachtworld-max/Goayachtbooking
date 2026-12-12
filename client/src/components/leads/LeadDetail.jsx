@@ -1,9 +1,34 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import BookingDatePicker from "../BookingDatePicker";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import { MessageCircle, CalendarPlus, NotebookPen, Pencil, CircleCheck, Trash2, RotateCcw, Eye } from "lucide-react";
+import {
+  X,
+  Phone,
+  Clock,
+  Calendar,
+  Users,
+  IndianRupee,
+  Ship,
+  Activity,
+  Check,
+  UserCheck,
+  CalendarX,
+  Flag,
+  ChevronDown,
+  ChevronRight,
+  User,
+  MessageCircle,
+  CalendarPlus,
+  NotebookPen,
+  Pencil,
+  CircleCheck,
+  Trash2,
+  RotateCcw,
+  Eye,
+  FileText,
+} from "lucide-react";
 import styles from "../../styles/Leads.module.css";
 import {
   getLeadAPI,
@@ -42,18 +67,39 @@ import {
 const nextDateFromChoice = (choice) =>
   choice === "none" ? null : addDaysYmd(todayIST(), Number(choice));
 
+const formatStepTime = (iso) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const datePart = d.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+  const timePart = d
+    .toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true })
+    .toLowerCase();
+  return `${datePart}, ${timePart}`;
+};
+
 /** Action button: full text on desktop; on phones a small icon with a short word under it */
 function Act({ icon: Icon, label, short, className, ...rest }) {
   return (
     <button type="button" className={`${styles.btn} ${className} ${styles.act}`} aria-label={label} title={label} {...rest}>
-      {React.createElement(Icon, { size: 20, className: styles.actIcon })}
+      {React.createElement(Icon, { size: 17, className: styles.actIcon })}
       <span className={styles.actText}>{label}</span>
       <span className={styles.actShort}>{short || label}</span>
     </button>
   );
 }
 
-export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit }) {
+const TL_ICON = {
+  call: { Icon: Phone, cls: styles.tlBadgeGreen },
+  whatsapp: { Icon: MessageCircle, cls: styles.tlBadgeGreen },
+  followup: { Icon: Calendar, cls: styles.tlBadgeOrange },
+  quotation: { Icon: FileText, cls: styles.tlBadgeAmber },
+  status: { Icon: Check, cls: styles.tlBadgeBlue },
+  note: { Icon: NotebookPen, cls: styles.tlBadgeIndigo },
+  system: { Icon: null, cls: styles.tlBadgeDot },
+};
+
+export default function LeadDetail({ leadId, initialPanel = null, meta, onClose, onChanged, onEdit }) {
   const navigate = useNavigate();
   const token = localStorage.getItem("authToken");
 
@@ -61,7 +107,10 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [panel, setPanel] = useState(null); // quote | lost | complete | followup | note | fu
+  const [panel, setPanel] = useState(initialPanel); // quote | lost | complete | followup | note | fu | followstatus
+  const [statusMenuOpen, setStatusMenuOpen] = useState(false);
+  const [showAllTimeline, setShowAllTimeline] = useState(false);
+  const statusMenuRef = useRef(null);
 
   // follow-up (WhatsApp)
   const [waText, setWaText] = useState("");
@@ -94,10 +143,32 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && !busy && onClose();
+    if (lead && initialPanel === "fu") {
+      setFuDate(followUpYmd(lead));
+    }
+  }, [lead, initialPanel]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        if (statusMenuOpen) setStatusMenuOpen(false);
+        else if (!busy) onClose();
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, busy]);
+  }, [onClose, busy, statusMenuOpen]);
+
+  useEffect(() => {
+    if (!statusMenuOpen) return;
+    const handleOutside = (e) => {
+      if (statusMenuRef.current && !statusMenuRef.current.contains(e.target)) {
+        setStatusMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [statusMenuOpen]);
 
   const open = lead && OPEN_STATUSES.includes(lead.status);
   const last = latestQuotation(lead);
@@ -126,6 +197,7 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
 
   const openPanel = (name) => {
     setError("");
+    setStatusMenuOpen(false);
     setPanel((p) => (p === name ? null : name));
     if (name === "followup" && lead) setWaText(followUpMessage(lead));
     if (name === "fu" && lead) setFuDate(followUpYmd(lead));
@@ -196,9 +268,13 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
     if (ok) setAssignTo("");
   };
 
-  const markContacted = () =>
-    run(() => updateLeadStatusAPI(lead._id, { status: "contacted" }, token),
-      lead.status === "lost" ? "Lead reopened" : "Marked as contacted");
+  const markContacted = () => {
+    setStatusMenuOpen(false);
+    return run(
+      () => updateLeadStatusAPI(lead._id, { status: "contacted" }, token),
+      lead.status === "lost" ? "Lead reopened" : "Marked as contacted"
+    );
+  };
 
   const saveFollowUpStatus = async () => {
     const when = fsChoice === "custom" ? fsDate : addDaysYmd(todayIST(), Number(fsChoice));
@@ -262,11 +338,14 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
 
   const meta_ = lead ? STATUS_META[lead.status] : null;
 
-  const kv = (k, v) =>
+  const kvIcon = (k, v, IconComp, isPhone = false) =>
     v ? (
-      <div>
+      <div className={styles.kvItem}>
         <div className={styles.k}>{k}</div>
-        <div className={styles.v}>{v}</div>
+        <div className={`${styles.v} ${styles.vRow}`}>
+          {IconComp && <IconComp size={15} className={styles.kvIcon} />}
+          <span className={isPhone ? styles.kvPhoneLink : ""}>{v}</span>
+        </div>
       </div>
     ) : null;
 
@@ -277,20 +356,89 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
     return () => { document.body.style.overflow = prev; };
   }, []);
 
+  // Build 5-stage calling cycle stepper (action keys resolved during render to avoid stale closures)
+  const steps = useMemo(() => {
+    if (!lead) return [];
+    const st = lead.status;
+    const isNew = st === "new";
+    const isContacted = st === "contacted";
+    const isFollowUp = st === "follow_up" || st === "quotation_sent";
+    const isLost = st === "lost";
+    const isClosed = st === "completed" || st === "converted";
+
+    const fuSub = lead.nextFollowUpAt
+      ? `${formatYmd(followUpYmd(lead), false)}${lead.isDueToday ? " (Due)" : lead.isOverdue ? " (Overdue)" : ""}`
+      : "";
+
+    return [
+      {
+        key: "new",
+        label: "New",
+        sub: formatStepTime(lead.createdAt),
+        state: isNew ? "active" : "done",
+        Icon: Check,
+        action: null,
+      },
+      {
+        key: "contacted",
+        label: "Contacted",
+        sub: formatStepTime(lead.firstContactedAt || (isContacted ? lead.lastContactedAt : "")),
+        state: isContacted ? "active" : isFollowUp || isClosed || (isLost && lead.firstContactedAt) ? "blueDone" : "idle",
+        Icon: Phone,
+        action: open && !isContacted ? "contacted" : null,
+      },
+      {
+        key: "follow_up",
+        label: st === "quotation_sent" ? "Quotation sent" : "Follow-up",
+        sub: fuSub,
+        state: isFollowUp ? "active" : isClosed ? "done" : "idle",
+        Icon: UserCheck,
+        action: open ? "followstatus" : null,
+      },
+      {
+        key: "lost",
+        label: "Not Interested",
+        sub: isLost && lead.closedAt ? formatStepTime(lead.closedAt) : "",
+        state: isLost ? "lost" : "idle",
+        Icon: CalendarX,
+        action: open ? "lost" : null,
+      },
+      {
+        key: "closed",
+        label: st === "converted" ? "Converted" : "Closed/Completed",
+        sub: isClosed && lead.closedAt ? formatStepTime(lead.closedAt) : "",
+        state: isClosed ? "doneActive" : "idle",
+        Icon: Flag,
+        action: open ? "complete" : null,
+      },
+    ];
+  }, [lead, open]);
+
+  const handleStepClick = (action) => {
+    if (!action || busy) return;
+    if (action === "contacted") markContacted();
+    else openPanel(action);
+  };
+
+  const allActivities = useMemo(() => [...(lead?.activities || [])].reverse(), [lead]);
+  const visibleActivities = showAllTimeline ? allActivities : allActivities.slice(0, 4);
+
   // Drawn on <body> so the app's top bar / bottom nav can never sit on top of it
   return createPortal(
     <div className={styles.overlay} role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div className={styles.modal}>
+      <div className={`${styles.modal} ${styles.detailModal}`}>
         <div className={styles.modalHead}>
           <div>
             <h3 className={styles.modalTitle}>{lead ? displayName(lead) : "Lead"}</h3>
-            {lead && (
-              <span className={styles.badge} style={{ background: meta_.bg, color: meta_.color }}>
+            {lead && meta_ && (
+              <span className={styles.detailHeaderBadge} style={{ background: meta_.bg, color: meta_.color }}>
                 {meta_.label}
               </span>
             )}
           </div>
-          <button type="button" className={styles.close} onClick={onClose} aria-label="Close">×</button>
+          <button type="button" className={styles.close} onClick={onClose} aria-label="Close">
+            <X size={18} />
+          </button>
         </div>
 
         <div className={styles.modalBody}>
@@ -299,52 +447,164 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
 
           {lead && (
             <>
-              <div className={styles.kvGrid}>
-                {kv("Name", lead.customerName || "—")}
-                {kv("Number", <a href={`tel:${lead.phone}`}>{lead.phone}</a>)}
-                {kv("Inquiry date | time", formatInquiry(lead.createdAt))}
-                {kv("Booking date | time", bookingText(lead))}
-                {kv("Guests", paxText(lead))}
-                {kv("Budget", budgetText(lead))}
-                {kv("Alternate phone", lead.altPhone)}
-                {kv("Email", lead.email)}
-                {kv("Yacht preference", lead.yachtPreferenceName)}
-                {kv("Created by", String(lead.createdBy) !== assigneeId ? personName(meta, lead.createdBy) : "")}
-                {kv("Last contact", lead.lastContactedAt ? formatDateTime(lead.lastContactedAt) : "")}
-                {kv("Follow-ups sent", lead.followUpCount ? String(lead.followUpCount) : "")}
-                {lead.status === "lost" && kv("Reason", `${LOST_REASONS.find((r) => r.code === lead.lostReason?.code)?.label || ""}${lead.lostReason?.note ? ` — ${lead.lostReason.note}` : ""}`)}
+              {/* 3-column summary grid */}
+              <div className={styles.kvGrid3}>
+                <div className={styles.kvCol}>
+                  {kvIcon("Name", lead.customerName || "—")}
+                  {kvIcon("Booking date | time", bookingText(lead), Calendar)}
+                  {kvIcon("Yacht preference", lead.yachtPreferenceName, Ship)}
+                  {kvIcon("Alternate phone", lead.altPhone ? <a href={`tel:${lead.altPhone}`}>{lead.altPhone}</a> : "", Phone, true)}
+                </div>
+                <div className={styles.kvCol}>
+                  {kvIcon("Number", <a href={`tel:${lead.phone}`}>{lead.phone}</a>, Phone, true)}
+                  {kvIcon("Guests", paxText(lead), Users)}
+                  {kvIcon("Email", lead.email)}
+                  {kvIcon("Created by", String(lead.createdBy) !== assigneeId ? personName(meta, lead.createdBy) : "")}
+                </div>
+                <div className={styles.kvCol}>
+                  {kvIcon("Inquiry date | time", formatInquiry(lead.createdAt), Clock)}
+                  {kvIcon("Budget", budgetText(lead), IndianRupee)}
+                  {kvIcon("Last contact", lead.lastContactedAt ? formatDateTime(lead.lastContactedAt) : "")}
+                  {kvIcon("Follow-ups sent", lead.followUpCount ? String(lead.followUpCount) : "")}
+                  {lead.status === "lost" && kvIcon("Reason", `${LOST_REASONS.find((r) => r.code === lead.lostReason?.code)?.label || ""}${lead.lostReason?.note ? ` — ${lead.lostReason.note}` : ""}`)}
+                </div>
               </div>
+
               {lead.requirements && (
-                <div className={styles.panel} style={{ marginTop: 0 }}>
+                <div className={styles.panel} style={{ marginTop: 0, marginBottom: 12 }}>
                   <div className={styles.k}>Note</div>
                   <div className={styles.v} style={{ whiteSpace: "pre-wrap" }}>{lead.requirements}</div>
                 </div>
               )}
 
-              {/* status: the three states used day to day */}
+              {/* Lead Status & Calling Cycle Stepper */}
+              <div className={styles.cycleBox}>
+                <div className={styles.cycleHead}>
+                  <span className={styles.cycleHeadIcon}><Activity size={16} /></span>
+                  <span className={styles.cycleHeadTitle}>Lead Status &amp; Calling Cycle</span>
+                </div>
+
+                <div className={styles.stepper}>
+                  {steps.map((s, idx) => {
+                    const prevDone = idx > 0 && ["done", "blueDone", "doneActive"].includes(steps[idx - 1].state) && s.state !== "idle";
+                    const lineCls =
+                      s.state === "done" || (prevDone && s.state === "doneActive")
+                        ? styles.stepLineGreen
+                        : prevDone || s.state === "active" || s.state === "blueDone"
+                        ? styles.stepLineBlue
+                        : styles.stepLineGray;
+                    const circleCls =
+                      s.state === "done"
+                        ? styles.stepCircleGreen
+                        : s.state === "blueDone"
+                        ? styles.stepCircleBlue
+                        : s.state === "active"
+                        ? styles.stepCircleActive
+                        : s.state === "lost"
+                        ? styles.stepCircleLost
+                        : s.state === "doneActive"
+                        ? styles.stepCircleGreenActive
+                        : styles.stepCircleIdle;
+
+                    return (
+                      <div
+                        key={s.key}
+                        className={`${styles.stepItem} ${s.action ? styles.stepClickable : ""}`}
+                        onClick={s.action && !busy ? () => handleStepClick(s.action) : undefined}
+                        role={s.action ? "button" : undefined}
+                        tabIndex={s.action ? 0 : undefined}
+                        onKeyDown={s.action ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleStepClick(s.action); } } : undefined}
+                      >
+                        {idx > 0 && <span className={`${styles.stepLine} ${lineCls}`} aria-hidden="true" />}
+                        <span className={`${styles.stepCircle} ${circleCls}`}>
+                          <s.Icon size={16} />
+                        </span>
+                        <span className={`${styles.stepLbl} ${s.state === "active" ? styles.stepLblActive : s.state === "lost" ? styles.stepLblLost : ""}`}>
+                          {s.label}
+                        </span>
+                        {s.sub && (
+                          <span className={`${styles.stepSub} ${s.state === "active" ? styles.stepSubActive : ""}`}>
+                            {s.sub}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Current Status + Next Follow-up Due row */}
               {open && (
-                <div className={styles.section}>
-                  <h4 className={styles.sectionTitle}>Status</h4>
-                  <div className={styles.statusRow}>
-                    <button
-                      type="button"
-                      className={`${styles.statusBtn} ${lead.status === "contacted" ? styles.statusBtnOn : ""}`}
-                      disabled={busy || lead.status === "contacted"}
-                      onClick={markContacted}
-                    >
-                      Contacted
-                    </button>
-                    <button
-                      type="button"
-                      className={`${styles.statusBtn} ${lead.status === "follow_up" ? styles.statusBtnOn : ""}`}
-                      disabled={busy}
-                      onClick={() => openPanel("followstatus")}
-                    >
-                      Follow up
-                    </button>
-                    <button type="button" className={styles.statusBtn} disabled={busy} onClick={() => openPanel("lost")}>
-                      Not interested
-                    </button>
+                <div className={styles.statusBarWrap}>
+                  <div className={styles.statusBar}>
+                    <div className={styles.statusBarGroup} ref={statusMenuRef}>
+                      <span className={styles.statusBarLbl}>Current Status:</span>
+                      <div className={styles.statusDropWrap}>
+                        <button
+                          type="button"
+                          className={styles.statusDropBtn}
+                          disabled={busy}
+                          aria-expanded={statusMenuOpen}
+                          onClick={() => setStatusMenuOpen((v) => !v)}
+                        >
+                          <UserCheck size={15} />
+                          <span>{meta_?.label}</span>
+                          <ChevronDown size={15} />
+                        </button>
+                        {statusMenuOpen && (
+                          <div className={styles.statusDropMenu}>
+                            <button
+                              type="button"
+                              className={`${styles.statusDropItem} ${lead.status === "contacted" ? styles.statusDropItemOn : ""}`}
+                              disabled={busy || lead.status === "contacted"}
+                              onClick={markContacted}
+                            >
+                              Contacted
+                            </button>
+                            <button
+                              type="button"
+                              className={`${styles.statusDropItem} ${lead.status === "follow_up" ? styles.statusDropItemOn : ""}`}
+                              disabled={busy}
+                              onClick={() => openPanel("followstatus")}
+                            >
+                              Follow up
+                            </button>
+                            <button
+                              type="button"
+                              className={styles.statusDropItem}
+                              disabled={busy}
+                              onClick={() => openPanel("lost")}
+                            >
+                              Not interested
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className={styles.fuDueGroup}>
+                      <div className={`${styles.fuDuePill} ${lead.isOverdue ? styles.fuDuePillOver : lead.nextFollowUpAt ? styles.fuDuePillAmber : styles.fuDuePillNone}`}>
+                        <Clock size={14} />
+                        <span>
+                          {lead.nextFollowUpAt ? (
+                            <>Next Follow-up Due <strong>{formatYmd(followUpYmd(lead))}</strong></>
+                          ) : (
+                            "No follow-up planned"
+                          )}
+                        </span>
+                      </div>
+                      {lead.isOverdue && <span className={`${styles.badge} ${styles.flagOver}`}>Overdue</span>}
+                      {lead.isDueToday && <span className={`${styles.badge} ${styles.flagDue}`}>Due today</span>}
+                      {lead.isStale && <span className={`${styles.badge} ${styles.flagStale}`}>No contact 2+ days</span>}
+                      <button
+                        type="button"
+                        className={styles.changeDateBtn}
+                        onClick={() => openPanel("fu")}
+                      >
+                        <Calendar size={14} />
+                        <span>Change date</span>
+                      </button>
+                    </div>
                   </div>
 
                   {panel === "followstatus" && (
@@ -366,24 +626,7 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
                       </div>
                     </div>
                   )}
-                </div>
-              )}
 
-              {/* follow-up status */}
-              {open && (
-                <div className={styles.section}>
-                  <h4 className={styles.sectionTitle}>Follow-up</h4>
-                  <div className={styles.row} style={{ flexWrap: "wrap" }}>
-                    <span className={styles.v}>
-                      {lead.nextFollowUpAt ? `Next: ${formatYmd(followUpYmd(lead))}` : "No follow-up planned"}
-                    </span>
-                    {lead.isOverdue && <span className={`${styles.badge} ${styles.flagOver}`}>Overdue</span>}
-                    {lead.isDueToday && <span className={`${styles.badge} ${styles.flagDue}`}>Due today</span>}
-                    {lead.isStale && <span className={`${styles.badge} ${styles.flagStale}`}>No contact for 2+ days</span>}
-                    <button type="button" className={`${styles.btn} ${styles.btnGhost} ${styles.btnSmall}`} onClick={() => openPanel("fu")}>
-                      Change date
-                    </button>
-                  </div>
                   {panel === "fu" && (
                     <div className={styles.panel}>
                       <div className={styles.row} style={{ flexWrap: "wrap" }}>
@@ -396,20 +639,37 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
                 </div>
               )}
 
-              {/* actions */}
-              <div className={styles.section}>
-                <h4 className={styles.sectionTitle}>Actions</h4>
+              {/* Assigned to & Action Buttons */}
+              <div className={styles.detailActionBlock}>
                 <div className={styles.assignRow}>
                   <span className={styles.k}>Assigned to</span>
                   {isAdmin && open ? (
                     <>
-                      <select className={`${styles.select} ${styles.assignSel}`} value={assignTo || assigneeId} onChange={(e) => setAssignTo(e.target.value)}>
-                        {!assignable.some((p) => String(p._id) === assigneeId) && <option value={assigneeId}>{personName(meta, assigneeId) || "—"}</option>}
-                        {assignable.map((p) => (
-                          <option key={p._id} value={p._id}>{p.name} ({p.type === "admin" ? "Admin" : "Staff"})</option>
-                        ))}
-                      </select>
-                      <button type="button" className={`${styles.btn} ${styles.btnPrimary} ${styles.btnSmall}`} disabled={busy || !assignTo || assignTo === assigneeId} onClick={saveAssign}>Assign</button>
+                      <div className={styles.assignSelectWrap}>
+                        <User size={15} className={styles.assignUserIc} />
+                        <select
+                          className={`${styles.select} ${styles.assignSel}`}
+                          value={assignTo || assigneeId}
+                          onChange={(e) => setAssignTo(e.target.value)}
+                        >
+                          {!assignable.some((p) => String(p._id) === assigneeId) && (
+                            <option value={assigneeId}>{personName(meta, assigneeId) || "—"}</option>
+                          )}
+                          {assignable.map((p) => (
+                            <option key={p._id} value={p._id}>
+                              {p.name} ({p.type === "admin" ? "Admin" : "Staff"})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <button
+                        type="button"
+                        className={`${styles.btn} ${styles.btnAssign}`}
+                        disabled={busy || !assignTo || assignTo === assigneeId}
+                        onClick={saveAssign}
+                      >
+                        Assign
+                      </button>
                     </>
                   ) : (
                     <strong>{personName(meta, assigneeId) || "—"}</strong>
@@ -420,23 +680,23 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
                   {open && (
                     <>
                       <Act icon={MessageCircle} label="WhatsApp" className={styles.btnGreen} onClick={() => openPanel("followup")} />
-                      <Act icon={CalendarPlus} label="Create booking" short="Booking" className={styles.btnPrimary} onClick={createBooking} />
+                      <Act icon={CalendarPlus} label="Create booking" short="Booking" className={styles.btnNavy} onClick={createBooking} />
                       <Act icon={NotebookPen} label="Note" className={styles.btnGhost} onClick={() => openPanel("note")} />
                       <Act icon={Pencil} label="Edit" className={styles.btnGhost} onClick={() => onEdit(lead)} />
                       <Act icon={CircleCheck} label="Completed" className={styles.btnGhost} onClick={() => openPanel("complete")} />
                     </>
                   )}
                   {lead.status === "lost" && (
-                    <Act icon={RotateCcw} label="Reopen lead" short="Reopen" className={styles.btnPrimary} disabled={busy} onClick={markContacted} />
+                    <Act icon={RotateCcw} label="Reopen lead" short="Reopen" className={styles.btnNavy} disabled={busy} onClick={markContacted} />
                   )}
                   {lead.status === "converted" && lead.convertedBookingId && (
-                    <Act icon={Eye} label="View booking" short="View" className={styles.btnPrimary} onClick={() => navigate("/bookings", { state: { bookingId: lead.convertedBookingId } })} />
+                    <Act icon={Eye} label="View booking" short="View" className={styles.btnNavy} onClick={() => navigate("/bookings", { state: { bookingId: lead.convertedBookingId } })} />
                   )}
                   {!open && (
                     <Act icon={NotebookPen} label="Note" className={styles.btnGhost} onClick={() => openPanel("note")} />
                   )}
                   {lead.status !== "converted" && (
-                    <Act icon={Trash2} label="Delete" className={styles.btnDanger} disabled={busy} onClick={remove} />
+                    <Act icon={Trash2} label="Delete" className={styles.btnDangerSoft} disabled={busy} onClick={remove} />
                   )}
                 </div>
 
@@ -571,17 +831,34 @@ export default function LeadDetail({ leadId, meta, onClose, onChanged, onEdit })
 
               {/* timeline */}
               <div className={styles.section}>
-                <h4 className={styles.sectionTitle}>Timeline</h4>
+                <div className={styles.tlHead}>
+                  <h4 className={styles.sectionTitle} style={{ margin: 0, display: "flex", alignItems: "center", gap: 6 }}>
+                    <Clock size={15} />
+                    <span>Timeline</span>
+                  </h4>
+                  {allActivities.length > 4 && (
+                    <button type="button" className={styles.tlViewAll} onClick={() => setShowAllTimeline((v) => !v)}>
+                      <span>{showAllTimeline ? "Show recent" : `View all (${allActivities.length})`}</span>
+                      <ChevronRight size={14} />
+                    </button>
+                  )}
+                </div>
                 <ul className={styles.timeline}>
-                  {[...(lead.activities || [])].reverse().map((a) => (
-                    <li key={a._id} className={styles.tlItem}>
-                      <span className={styles.tlDot} />
-                      <div>
-                        <div>{a.text || a.type}</div>
-                        <div className={styles.tlTime}>{formatDateTime(a.at)}</div>
-                      </div>
-                    </li>
-                  ))}
+                  {visibleActivities.map((a) => {
+                    const cfg = TL_ICON[a.type] || TL_ICON.note;
+                    const IconComp = cfg.Icon;
+                    return (
+                      <li key={a._id} className={styles.tlItem}>
+                        <span className={`${styles.tlBadge} ${cfg.cls}`}>
+                          {IconComp ? <IconComp size={12} /> : <span className={styles.tlInnerDot} />}
+                        </span>
+                        <div className={styles.tlContent}>
+                          <div className={styles.tlText}>{a.text || a.type}</div>
+                          <div className={styles.tlTime}>{formatStepTime(a.at)}</div>
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             </>

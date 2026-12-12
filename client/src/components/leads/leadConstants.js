@@ -1,13 +1,13 @@
 // Shared constants and small helpers for the Leads screens.
 
 export const STATUS_META = {
-  new:            { label: "New",            color: "#1d6fa4", bg: "#e8f3fb" },
-  contacted:      { label: "Contacted",      color: "#7c3aed", bg: "#f3ebff" },
-  follow_up:      { label: "Follow up",      color: "#0e7490", bg: "#e0f5f8" },
-  quotation_sent: { label: "Quotation sent", color: "#b45309", bg: "#fff4e0" },
-  converted:      { label: "Converted",      color: "#15803d", bg: "#e7f7ec" },
-  lost:           { label: "Not interested", color: "#b91c1c", bg: "#fdecec" }, // stored as "lost"
-  completed:      { label: "Completed",      color: "#475569", bg: "#eef1f5" },
+  new:            { label: "New",            color: "#1d4ed8", bg: "#dbeafe" },
+  contacted:      { label: "Contacted",      color: "#6d28d9", bg: "#ede9fe" },
+  follow_up:      { label: "Follow up",      color: "#0369a1", bg: "#e0f2fe" },
+  quotation_sent: { label: "Quotation sent", color: "#c2410c", bg: "#ffedd5" },
+  converted:      { label: "Converted",      color: "#15803d", bg: "#dcfce7" },
+  lost:           { label: "Not interested", color: "#dc2626", bg: "#fee2e2" }, // stored as "lost"
+  completed:      { label: "Completed",      color: "#334155", bg: "#e2e8f0" },
 };
 
 export const OPEN_STATUSES = ["new", "contacted", "follow_up", "quotation_sent"];

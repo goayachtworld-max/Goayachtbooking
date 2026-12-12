@@ -1,6 +1,23 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { MessageCircle, Phone, Pencil, SlidersHorizontal, ChevronDown } from "lucide-react";
+import {
+  Phone,
+  Pencil,
+  SlidersHorizontal,
+  ChevronDown,
+  Search,
+  User,
+  Users,
+  Ship,
+  Calendar,
+  Clock,
+  Bell,
+  MoreHorizontal,
+  AlertTriangle,
+  CheckCircle2,
+  IndianRupee,
+  Check,
+} from "lucide-react";
 import BookingDatePicker from "../components/BookingDatePicker";
 import styles from "../styles/Leads.module.css";
 import { getLeadsAPI, getLeadMetaAPI } from "../services/operations/leadAPI";
@@ -9,7 +26,6 @@ import LeadDetail from "../components/leads/LeadDetail";
 import LeadSummary from "../components/leads/LeadSummary";
 import {
   STATUS_META,
-  STATUS_ORDER,
   OPEN_STATUSES,
   SOURCES,
   displayName,
@@ -18,40 +34,15 @@ import {
   budgetText,
   bookingText,
   dueInfo,
+  formatYmd,
+  istYmd,
+  todayIST,
   waLink,
   followUpMessage,
   errorMessage,
 } from "../components/leads/leadConstants";
 
 const PAGE_SIZE = 15;
-
-
-/* inline SVG icons — same family the Dashboard stat cards use */
-const Icon = {
-  People: () => (
-    <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-      <path d="M7 14s-1 0-1-1 1-4 5-4 5 3 5 4-1 1-1 1H7zm4-6a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" />
-      <path d="M5.216 14A2.238 2.238 0 0 1 5 13c0-1.355.68-2.75 1.936-3.72A6.325 6.325 0 0 0 5 9c-4 0-5 3-5 4s1 1 1 1h4.216z" />
-      <path d="M4.5 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />
-    </svg>
-  ),
-  Clock: () => (
-    <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-      <path d="M8 3.5a.5.5 0 0 0-1 0V9a.5.5 0 0 0 .252.434l3.5 2a.5.5 0 0 0 .496-.868L8 8.71V3.5z" />
-      <path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16zm7-8A7 7 0 1 1 1 8a7 7 0 0 1 14 0z" />
-    </svg>
-  ),
-  Alert: () => (
-    <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-      <path d="M8.982 1.566a1.13 1.13 0 0 0-1.96 0L.165 13.233c-.457.778.091 1.767.98 1.767h13.713c.889 0 1.438-.99.98-1.767L8.982 1.566zM8 5c.535 0 .954.462.9.995l-.35 3.507a.552.552 0 0 1-1.1 0L7.1 5.995A.905.905 0 0 1 8 5zm.002 6a1 1 0 1 1 0 2 1 1 0 0 1 0-2z" />
-    </svg>
-  ),
-  Check: () => (
-    <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-      <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zm-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z" />
-    </svg>
-  ),
-};
 
 // What each "view" asks the server for
 const viewParams = (view) => {
@@ -64,7 +55,29 @@ const viewParams = (view) => {
   return {};
 };
 
-const DUE_CLASS = { over: styles.dueOver, today: styles.dueToday, soon: styles.dueSoon, none: styles.dueNone };
+const TONE_BOX = {
+  over: styles.fuToneOver,
+  today: styles.fuToneToday,
+  soon: styles.fuToneSoon,
+  none: styles.fuToneNone,
+};
+
+const bookingCountdown = (ymd) => {
+  if (!ymd) return null;
+  const diff = Math.round(
+    (Date.parse(`${ymd}T00:00:00Z`) - Date.parse(`${todayIST()}T00:00:00Z`)) / 86400000
+  );
+  if (diff < 0) return { top: `${-diff}d`, val: "Ago", bot: "", tone: "past" };
+  if (diff === 0) return { top: "Due", val: "Today", bot: "", tone: "soon" };
+  if (diff === 1) return { top: "In", val: "1", bot: "Day", tone: "soon" };
+  return { top: "In", val: String(diff), bot: "Days", tone: diff <= 3 ? "soon" : "normal" };
+};
+
+const WhatsAppGlyph = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" fill="currentColor" viewBox="0 0 16 16">
+    <path d="M13.601 2.326A7.85 7.85 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c0 1.399.366 2.76 1.057 3.965L0 16l4.204-1.102a7.9 7.9 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.9 7.9 0 0 0 13.6 2.326zM7.994 14.521a6.6 6.6 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c0-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.56 6.56 0 0 1 1.928 4.66c-.004 3.639-2.961 6.592-6.592 6.592m3.615-4.934c-.197-.099-1.17-.578-1.353-.646-.182-.065-.315-.099-.445.099-.133.197-.513.646-.627.775-.114.133-.232.148-.43.05-.197-.1-.836-.308-1.592-.985-.59-.525-.985-1.175-1.103-1.372-.114-.198-.011-.304.088-.403.087-.088.197-.232.296-.346.1-.114.133-.198.198-.33.065-.134.034-.248-.015-.347-.05-.099-.445-1.076-.612-1.47-.16-.389-.323-.335-.445-.34-.114-.007-.247-.007-.38-.007a.73.73 0 0 0-.529.247c-.182.198-.691.677-.691 1.654s.71 1.916.81 2.049c.098.133 1.394 2.132 3.383 2.992.47.205.84.326 1.129.418.475.152.904.129 1.246.08.38-.058 1.171-.48 1.338-.943.164-.464.164-.86.114-.943-.049-.084-.182-.133-.38-.232" />
+  </svg>
+);
 
 export default function Leads() {
   const token = localStorage.getItem("authToken");
@@ -97,6 +110,12 @@ export default function Leads() {
   const [formLead, setFormLead] = useState(undefined); // undefined=closed, null=new, object=edit
   const [pillsOpen, setPillsOpen] = useState(false);
   const [detailId, setDetailId] = useState(params.get("lead") || null); // /leads?lead=<id> opens that lead (from a notification)
+  const [detailInitialPanel, setDetailInitialPanel] = useState(null);
+
+  const openDetail = (id, initialPanel = null) => {
+    setDetailInitialPanel(initialPanel);
+    setDetailId(id);
+  };
 
   const multiCompany = meta.companies.length > 1;
   const reqId = useRef(0);
@@ -172,11 +191,61 @@ export default function Leads() {
   const openCount = OPEN_STATUSES.reduce((n, k) => n + (counts[k] || 0), 0);
 
   const cards = [
-    { key: "open", label: "Open", title: "Open leads", value: openCount, accent: "#3b82f6", icon: <Icon.People /> },
-    { key: "followups", label: "Follow-ups", title: "Open leads with a follow-up planned (today first)", value: data.followUpCount || 0, accent: "#f59e0b", icon: <Icon.Clock /> },
-    { key: "overdue", label: "Overdue", title: "Overdue follow-ups", value: data.overdueCount, accent: "#ef4444", icon: <Icon.Alert /> },
-    { key: "converted_today", label: "Converted today", title: "Leads converted today", value: data.convertedToday || 0, accent: "#10b981", icon: <Icon.Check /> },
+    {
+      key: "open",
+      label: "Open",
+      title: "Open leads",
+      value: openCount,
+      iconBg: "linear-gradient(135deg, #0a2d5a, #1d4ed8)",
+      iconColor: "#ffffff",
+      icon: <Users size={18} />,
+    },
+    {
+      key: "followups",
+      label: "Follow-ups",
+      title: "Open leads with a follow-up planned (today first)",
+      value: data.followUpCount || 0,
+      iconBg: "linear-gradient(135deg, #16a34a, #22c55e)",
+      iconColor: "#ffffff",
+      icon: <Clock size={18} />,
+    },
+    {
+      key: "overdue",
+      label: "Overdue",
+      title: "Overdue follow-ups",
+      value: data.overdueCount || 0,
+      iconBg: "#fee2e2",
+      iconColor: "#ef4444",
+      icon: <AlertTriangle size={18} />,
+    },
+    {
+      key: "converted_today",
+      label: "Converted today",
+      title: "Leads converted today",
+      value: data.convertedToday || 0,
+      iconBg: "linear-gradient(135deg, #0ea5e9, #2563eb)",
+      iconColor: "#ffffff",
+      icon: <CheckCircle2 size={18} />,
+    },
   ];
+
+  const filterTabs = [
+    { key: "", label: "All", count: counts.all || 0 },
+    { key: "due", label: "Due Today", count: data.dueCount || 0, alert: true },
+    { key: "new", label: STATUS_META.new.label, count: counts.new || 0 },
+    { key: "contacted", label: STATUS_META.contacted.label, count: counts.contacted || 0 },
+    { key: "converted", label: STATUS_META.converted.label, count: counts.converted || 0 },
+    { key: "lost", label: STATUS_META.lost.label, count: counts.lost || 0 },
+    { key: "completed", label: STATUS_META.completed.label, count: counts.completed || 0 },
+  ];
+
+  const pickTab = (k) => {
+    setView(k);
+    setPage(1);
+    if (params.get("due")) setParams({}, { replace: true });
+  };
+
+  const extraActive = filterTabs.slice(4).some((t) => t.key === view);
 
   return (
     <div className={styles.page}>
@@ -213,47 +282,69 @@ export default function Leads() {
                 type="button"
                 title={c.title}
                 className={`${styles.statCard} ${view === c.key ? styles.statCardActive : ""}`}
-                style={{ "--card-accent": c.accent }}
                 onClick={() => choose(c.key)}
               >
-                <span className={styles.statCardLeft}>
-                  <span className={styles.statValue}>{c.value}</span>
-                  <span className={styles.statLabel}>{c.label}</span>
+                <span className={styles.statIconCircle} style={{ background: c.iconBg, color: c.iconColor }}>
+                  {c.icon}
                 </span>
-                <span className={styles.statIcon}>{c.icon}</span>
+                <span className={styles.statCardText}>
+                  <span className={styles.statCardVal}>{c.value}</span>
+                  <span className={styles.statCardLbl}>{c.label}</span>
+                </span>
               </button>
             ))}
           </div>
 
-          {(() => {
-            // order: All, Due today, New, Contacted, Converted | Not interested, Completed
-            const tabs = [["", "All"], ["due", "DueToday"], ...["new", "contacted", "converted", "lost", "completed"].map((k) => [k, STATUS_META[k].label])];
-            const pick = (k) => { setView(k); setPage(1); if (params.get("due")) setParams({}, { replace: true }); };
-            const btn = ([k, label]) => (
-              <button key={k || "all"} type="button" className={`${styles.pill} ${view === k ? styles.pillActive : ""}`} onClick={() => pick(k)}>
-                <span className={styles.pillTx}>{label}</span>
-              </button>
-            );
-            const extraActive = tabs.slice(5).some(([k]) => k === view);
-            return (
-              <div className={`${styles.pills} ${pillsOpen || extraActive ? styles.pillsOpen : ""}`}>
-                {tabs.slice(0, 5).map(btn)}
-                {/* phones: the last 3 tabs sit behind this small arrow */}
-                <button type="button" className={styles.pillMore} aria-label="More tabs" aria-expanded={pillsOpen || extraActive} onClick={() => setPillsOpen((v) => !v)}>
-                  <ChevronDown size={16} />
+          <div className={`${styles.pills} ${pillsOpen || extraActive ? styles.pillsOpen : ""}`}>
+            <div className={styles.pillsPrimaryRow}>
+              {filterTabs.slice(0, 4).map((t) => (
+                <button
+                  key={t.key || "all"}
+                  type="button"
+                  className={`${styles.pill} ${view === t.key ? styles.pillActive : ""}`}
+                  onClick={() => pickTab(t.key)}
+                >
+                  <span className={styles.pillTx}>{t.label}</span>
+                  <span className={`${styles.pillBadge} ${t.alert && t.count > 0 ? styles.pillBadgeAlert : ""}`}>
+                    {t.count}
+                  </span>
                 </button>
-                <div className={styles.pillsExtra}>{tabs.slice(5).map(btn)}</div>
-              </div>
-            );
-          })()}
+              ))}
+              <button
+                type="button"
+                className={styles.pillMore}
+                aria-label="More tabs"
+                aria-expanded={pillsOpen || extraActive}
+                onClick={() => setPillsOpen((v) => !v)}
+              >
+                <ChevronDown size={14} />
+              </button>
+            </div>
+            <div className={styles.pillsExtra}>
+              {filterTabs.slice(4).map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  className={`${styles.pill} ${view === t.key ? styles.pillActive : ""}`}
+                  onClick={() => pickTab(t.key)}
+                >
+                  <span className={styles.pillTx}>{t.label}</span>
+                  <span className={styles.pillBadge}>{t.count}</span>
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div className={styles.searchRow}>
-            <input
-              className={`${styles.input} ${styles.searchInput}`}
-              placeholder="Search name or number…"
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            />
+            <div className={styles.searchWrap}>
+              <Search size={17} className={styles.searchIcon} />
+              <input
+                className={`${styles.input} ${styles.searchInput}`}
+                placeholder="Search name or number…"
+                value={search}
+                onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+              />
+            </div>
             <button
               type="button"
               className={`${styles.btn} ${styles.btnGhost} ${styles.filterBtn} ${showMore ? styles.filterBtnOn : ""}`}
@@ -263,11 +354,12 @@ export default function Leads() {
               onClick={() => setShowMore((v) => !v)}
             >
               <span className={styles.filterIc}>
-                <SlidersHorizontal size={20} />
+                <SlidersHorizontal size={17} />
                 {(anyMoreFilter || source || company) && <i className={styles.filterDot} />}
               </span>
               <span className={styles.filterTx}>{showMore ? "Fewer filters" : `Filters${anyMoreFilter || source || company ? " •" : ""}`}</span>
               <span className={styles.filterTxShort}>Filters</span>
+              <ChevronDown size={15} className={`${styles.filterChev} ${showMore ? styles.filterChevOpen : ""}`} />
             </button>
           </div>
 
@@ -327,56 +419,195 @@ export default function Leads() {
               const due = dueInfo(l);
               const open = OPEN_STATUSES.includes(l.status);
               const budget = budgetText(l);
-              const sub = [l.yachtPreferenceName || "Any yacht", paxText(l)].filter(Boolean).join(" · ");
+              const pax = paxText(l);
+              const yacht = l.yachtPreferenceName || "Any yacht";
               const assigneeId = String(l.assignedTo || l.createdBy || "");
               const assigneeName = assigneeId && assigneeId !== String(meta?.me?.id) ? personName(meta, assigneeId) : "";
-              // "In 3 days" -> "Due in 3 days", "Tomorrow" -> "Due tomorrow"; overdue / today keep their wording
+              const fuYmd = istYmd(l.nextFollowUpAt);
+              const fuDateText = fuYmd ? formatYmd(fuYmd) : "";
               const dueLabel = !due || due.tone === "none" ? "" : due.tone === "soon" ? `Due ${due.text.charAt(0).toLowerCase()}${due.text.slice(1)}` : due.text;
+              const fuToneClass = TONE_BOX[due?.tone || "none"];
+              const countdown = bookingCountdown(l.preferredDate);
               const stop = (e) => e.stopPropagation();
+
               return (
-                <div key={l._id} className={`${styles.leadRow} ${open ? "" : styles.leadRowDim}`} onClick={() => setDetailId(l._id)}>
-                  {/* line 1: name · due   ...   status tag */}
-                  <div className={styles.cardTop}>
-                    <div className={styles.cardWho}>
-                      <span className={styles.cardName}>{displayName(l)}</span>
-                      {dueLabel && <span className={`${styles.dueText} ${DUE_CLASS[due.tone]}`}>{dueLabel}</span>}
+                <div
+                  key={l._id}
+                  className={`${styles.leadCard} ${open ? "" : styles.leadCardDim}`}
+                  onClick={() => openDetail(l._id)}
+                >
+                  <div className={styles.leadCardMain}>
+                    {/* Left column: avatar + name + phone + details + action circles */}
+                    <div className={styles.leadCardLeft}>
+                      <div className={styles.leadIdentity}>
+                        <span className={styles.leadAvatar} aria-hidden="true">
+                          <User size={19} />
+                        </span>
+                        <div className={styles.leadTitleBlock}>
+                          <div className={styles.leadNameRow}>
+                            <span className={styles.cardName}>{displayName(l)}</span>
+                            <span
+                              className={`${styles.statusPill} ${styles.statusPillMobile}`}
+                              style={{ background: sm.bg, color: sm.color, borderColor: sm.color + "44" }}
+                            >
+                              {sm.label}
+                            </span>
+                          </div>
+                          {l.phone && (
+                            <a className={styles.cardPhoneRow} href={`tel:${l.phone}`} onClick={stop}>
+                              <Phone size={12} />
+                              <span>{l.phone}</span>
+                            </a>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className={styles.leadMetaList}>
+                        <div className={styles.leadMetaItem}>
+                          <Ship size={14} className={styles.leadMetaIc} />
+                          <span className={styles.leadMetaStrong}>{yacht}</span>
+                        </div>
+                        {(pax || budget) && (
+                          <div className={styles.leadMetaItem}>
+                            {pax ? <Users size={14} className={styles.leadMetaIc} /> : <IndianRupee size={14} className={styles.leadMetaIc} />}
+                            <span>{[pax, budget].filter(Boolean).join(" · ")}</span>
+                          </div>
+                        )}
+                        {l.preferredDate && (
+                          <div className={`${styles.leadMetaItem} ${styles.leadBookingLineDesktop}`}>
+                            <Calendar size={14} className={styles.leadMetaIc} />
+                            <span>{bookingText(l)}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className={styles.cardIcons}>
+                        {open && (
+                          <>
+                            <a
+                              className={`${styles.iconBtn} ${styles.iconWa}`}
+                              href={waLink(l.phone, followUpMessage(l))}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="WhatsApp"
+                              aria-label="WhatsApp"
+                              onClick={stop}
+                            >
+                              <WhatsAppGlyph />
+                            </a>
+                            <a
+                              className={`${styles.iconBtn} ${styles.iconCall}`}
+                              href={`tel:${l.phone}`}
+                              title="Call"
+                              aria-label="Call"
+                              onClick={stop}
+                            >
+                              <Phone size={16} />
+                            </a>
+                            <button
+                              type="button"
+                              className={styles.iconBtn}
+                              title="Edit"
+                              aria-label="Edit"
+                              onClick={(e) => { stop(e); setFormLead(l); }}
+                            >
+                              <Pencil size={16} />
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          className={styles.iconBtn}
+                          title="Lead details"
+                          aria-label="Lead details"
+                          onClick={(e) => { stop(e); openDetail(l._id); }}
+                        >
+                          <MoreHorizontal size={17} />
+                        </button>
+                      </div>
                     </div>
-                    <span className={styles.statusPill} style={{ background: sm.bg, color: sm.color, borderColor: sm.color + "55" }}>
-                      <span className={styles.statusDot} />{sm.label}
-                    </span>
-                  </div>
-                  {/* line 2: phone number */}
-                  {l.phone && (
-                    <div className={styles.cardPhoneLine}>
-                      <a className={styles.cardPhone} href={`tel:${l.phone}`} onClick={stop}>{l.phone}</a>
-                    </div>
-                  )}
-                  <div className={styles.leadYacht}>{sub}</div>
-                  {budget && <div className={styles.cardLine}>{budget}</div>}
-                  {l.preferredDate && <div className={styles.cardLine}><strong>{bookingText(l)}</strong></div>}
-                  <div className={styles.cardFoot}>
-                    <div className={styles.cardIcons}>
+
+                    {/* Right column: Booking Date split box + status pill (desktop) + follow-up pill (mobile) + assignee */}
+                    <div className={styles.leadCardRight}>
+                      <div className={`${styles.bookingBox} ${countdown?.tone === "soon" ? styles.bookingBoxSoon : countdown?.tone === "past" ? styles.bookingBoxPast : ""}`}>
+                        <div className={styles.bookingBoxLeft}>
+                          <Calendar size={16} className={styles.bookingBoxIc} />
+                          <div className={styles.bookingBoxMeta}>
+                            <div className={styles.bookingBoxLbl}>Booking Date</div>
+                            <div className={styles.bookingBoxDate}>
+                              {l.preferredDate ? formatYmd(l.preferredDate) : "Not set"}
+                            </div>
+                          </div>
+                        </div>
+                        {countdown && (
+                          <div className={styles.bookingBoxCount}>
+                            {countdown.top && <span className={styles.countSmall}>{countdown.top}</span>}
+                            <span className={styles.countBig}>{countdown.val}</span>
+                            {countdown.bot && <span className={styles.countSmall}>{countdown.bot}</span>}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className={styles.desktopStatusRow}>
+                        <span
+                          className={styles.statusPill}
+                          style={{ background: sm.bg, color: sm.color, borderColor: sm.color + "44" }}
+                        >
+                          {l.status === "converted" || l.status === "completed" ? (
+                            <Check size={12} strokeWidth={3} />
+                          ) : (
+                            <span className={styles.statusDot} />
+                          )}
+                          {sm.label}
+                        </span>
+                      </div>
+
                       {open && (
-                        <>
-                          <a className={`${styles.iconBtn} ${styles.iconWa}`} href={waLink(l.phone, followUpMessage(l))} target="_blank" rel="noopener noreferrer" title="WhatsApp" aria-label="WhatsApp" onClick={stop}>
-                            {/* <MessageCircle size={19} /> */}
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="Green" viewBox="0 0 16 16">
-                            <path d="M13.601 2.326A7.85 7.85 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c0 1.399.366 2.76 1.057 3.965L0 16l4.204-1.102a7.9 7.9 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.9 7.9 0 0 0 13.6 2.326zM7.994 14.521a6.6 6.6 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c0-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.56 6.56 0 0 1 1.928 4.66c-.004 3.639-2.961 6.592-6.592 6.592m3.615-4.934c-.197-.099-1.17-.578-1.353-.646-.182-.065-.315-.099-.445.099-.133.197-.513.646-.627.775-.114.133-.232.148-.43.05-.197-.1-.836-.308-1.592-.985-.59-.525-.985-1.175-1.103-1.372-.114-.198-.011-.304.088-.403.087-.088.197-.232.296-.346.1-.114.133-.198.198-.33.065-.134.034-.248-.015-.347-.05-.099-.445-1.076-.612-1.47-.16-.389-.323-.335-.445-.34-.114-.007-.247-.007-.38-.007a.73.73 0 0 0-.529.247c-.182.198-.691.677-.691 1.654s.71 1.916.81 2.049c.098.133 1.394 2.132 3.383 2.992.47.205.84.326 1.129.418.475.152.904.129 1.246.08.38-.058 1.171-.48 1.338-.943.164-.464.164-.86.114-.943-.049-.084-.182-.133-.38-.232" />
-                          </svg>
-                          </a>
-                          <a className={styles.iconBtn} href={`tel:${l.phone}`} title="Call" aria-label="Call" onClick={stop}>
-                            <Phone size={18} />
-                          </a>
-                          <button type="button" className={styles.iconBtn} title="Edit" aria-label="Edit" onClick={(e) => { stop(e); setFormLead(l); }}>
-                            <Pencil size={18} />
-                          </button>
-                        </>
+                        <div className={`${styles.mobileFuPill} ${fuToneClass}`}>
+                          <Clock size={12} />
+                          <span>
+                            {fuDateText
+                              ? `Follow Up: ${fuDateText}${due?.tone === "over" ? ` (${due.text})` : ""}`
+                              : "No follow-up"}
+                          </span>
+                        </div>
+                      )}
+
+                      {assigneeName && (
+                        <div className={styles.cardAssignee}>
+                          <User size={12} />
+                          <span>Assignee: {assigneeName}</span>
+                        </div>
                       )}
                     </div>
-                    <div className={styles.cardRight}>
-                      {assigneeName && <span className={styles.cardAssignee}>👤 {assigneeName}</span>}
-                    </div>
                   </div>
+
+                  {/* Desktop bottom follow-up bar */}
+                  {open && (
+                    <div className={`${styles.cardFuBar} ${fuToneClass}`} onClick={stop}>
+                      <div className={styles.cardFuText} onClick={() => openDetail(l._id)}>
+                        <Clock size={15} />
+                        <span>
+                          {fuDateText ? (
+                            <>
+                              Follow Up / Due Date : <strong>{fuDateText}</strong>
+                              {dueLabel && due?.tone !== "soon" && ` · ${dueLabel}`}
+                            </>
+                          ) : (
+                            <>Follow Up / Due Date : <strong>Not set</strong></>
+                          )}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className={styles.reminderBtn}
+                        onClick={() => openDetail(l._id, "fu")}
+                      >
+                        <Bell size={13} />
+                        <span>Set Reminder</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -408,12 +639,13 @@ export default function Leads() {
 
       {detailId && (
         <LeadDetail
-          key={detailId}
+          key={`${detailId}:${detailInitialPanel || ""}`}
           leadId={detailId}
+          initialPanel={detailInitialPanel}
           meta={meta}
-          onClose={() => { setDetailId(null); if (params.get("lead")) setParams({}, { replace: true }); }}
+          onClose={() => { setDetailId(null); setDetailInitialPanel(null); if (params.get("lead")) setParams({}, { replace: true }); }}
           onChanged={load}
-          onEdit={(l) => { setDetailId(null); setFormLead(l); }}
+          onEdit={(l) => { setDetailId(null); setDetailInitialPanel(null); setFormLead(l); }}
         />
       )}
     </div>
