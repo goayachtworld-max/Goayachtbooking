@@ -13,6 +13,9 @@ import {
   snapshot,
 } from "../services/bookingWhatsApp.service.js";
 
+// "Update" (no WhatsApp) vs "Update & Notify": the Update Booking page sends skipWhatsApp: true for a plain update
+const silentRequested = (req) => req.body?.skipWhatsApp === true || req.body?.skipWhatsApp === "true";
+
 export const createBooking = async (req, res, next) => {
   try {
     const {
@@ -240,7 +243,7 @@ export const updateBooking = async (req, res, next) => {
     ).populate("customerId employeeId transactionId");
 
     // WhatsApp: only on a real status change
-    if (status && status !== booking.status) {
+    if (status && status !== booking.status && !silentRequested(req)) {
       notifyBookingStatus(bookingId, { waitForPayment: status === "confirmed" });
     }
 
@@ -513,7 +516,7 @@ export const updateBookingYachtInfo = async (req, res, next) => {
     }
 
     // WhatsApp: yacht / date / time change (no message if nothing really changed)
-    notifyBookingUpdated(booking._id, waBefore, snapshot(booking, yacht.name));
+    if (!silentRequested(req)) notifyBookingUpdated(booking._id, waBefore, snapshot(booking, yacht.name));
 
     res.status(200).json({
       success: true,
@@ -553,7 +556,7 @@ export const updateBookingExtraDetails = async (req, res, next) => {
     await booking.save();
 
     // WhatsApp: group size / inclusions changed
-    notifyBookingUpdated(booking._id, waBefore, snapshot(booking));
+    if (!silentRequested(req)) notifyBookingUpdated(booking._id, waBefore, snapshot(booking));
 
     res.status(200).json({
       success: true,
@@ -657,7 +660,7 @@ export const updateBookingAmounts = async (req, res, next) => {
     await booking.save();
 
     // WhatsApp: price / token edit (off unless WA_NOTIFY_AMOUNTS=true)
-    notifyBookingUpdated(booking._id, waBefore, snapshot(booking));
+    if (!silentRequested(req)) notifyBookingUpdated(booking._id, waBefore, snapshot(booking));
 
     // 9️⃣ Return fully populated booking
     const updatedBooking = await BookingModel.findById(bookingId)

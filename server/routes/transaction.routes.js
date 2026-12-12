@@ -33,6 +33,8 @@ router.post(
       req.body.amount = Number(req.body.amount);
       uploadToCloudinary("yaut/payment")
     }
+    // a multipart form sends "true"/"false" as text; the schema wants a real boolean
+    if (typeof req.body.skipWhatsApp === "string") req.body.skipWhatsApp = req.body.skipWhatsApp === "true";
     next();
   },
   validate(transactionSchema),

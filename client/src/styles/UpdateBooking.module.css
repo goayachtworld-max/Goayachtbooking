@@ -377,3 +377,9 @@
   animation: spin 0.6s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Update | Update & Notify */
+.btnRow { display: flex; gap: 10px; flex-wrap: wrap; }
+.btnRow > .btn { flex: 1 1 160px; }
+.btnWa { background: linear-gradient(135deg, #128c7e, #25d366); color: #fff; box-shadow: 0 4px 14px rgba(18, 140, 126, 0.35); }
+.btnWa:not(:disabled):hover { box-shadow: 0 6px 18px rgba(18, 140, 126, 0.45); opacity: 0.95; }

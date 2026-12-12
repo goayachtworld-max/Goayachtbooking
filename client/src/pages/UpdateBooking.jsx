@@ -27,6 +27,8 @@ function UpdateBooking() {
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   // ── Live booking state — updated locally after every save ──
+  const sendWaRef = useRef(false); // which button was pressed: false = Update only, true = Update & Notify (WhatsApp)
+  const noSpaces = (v) => String(v ?? "").replace(/\s+/g, ""); // phone numbers: no spaces anywhere
   const [liveBooking, setLiveBooking] = useState(initialBooking || null);
   const booking = liveBooking; // alias so all existing code works unchanged
 
@@ -242,18 +244,19 @@ function UpdateBooking() {
     e.preventDefault();
     setEditLoading(true);
     const token = localStorage.getItem("authToken");
+    const skipWhatsApp = !sendWaRef.current; // plain Update stays silent
     const extraDetails = `Inclusions / Services:\n${selectedExtras.map((i) => `- ${i}`).join("\n")}\n${manualNotes ? `Notes:\n${manualNotes}` : ""}`.trim();
     try {
       if (isCustomerChanged())
         await updateCustomerAPI(booking.customerId._id, {
           name:             customerData.name,
-          contact:          customerData.contact,
-          alternateContact: customerData.alternateContact,
+          contact:          noSpaces(customerData.contact),
+          alternateContact: noSpaces(customerData.alternateContact),
           email:            customerData.email,
           govtIdNo:         customerData.govtIdNo,
         }, token);
       if (isExtrasChanged())
-        await updateBookingExtrasAPI(booking._id, { extraDetails }, token);
+        await updateBookingExtrasAPI(booking._id, { extraDetails, skipWhatsApp }, token);
       if (isAdmin && isBookingChanged()) {
         const finalStart = customTimeEnabled ? customStart : bookingData.startTime;
         const finalEnd   = customTimeEnabled ? customEnd   : bookingData.endTime;
@@ -273,10 +276,10 @@ function UpdateBooking() {
           toast.error("Custom time overlaps an existing booking — choose a different time.");
           setEditLoading(false); return;
         }
-        await rescheduleBookingAPI(booking._id, { yachtId: bookingData.yachtId, date: bookingData.date, startTime: finalStart, endTime: finalEnd, extraDetails }, token);
+        await rescheduleBookingAPI(booking._id, { yachtId: bookingData.yachtId, date: bookingData.date, startTime: finalStart, endTime: finalEnd, extraDetails, skipWhatsApp }, token);
       }
       if (isPaxChanged()) {
-        await updateBookingExtrasAPI(booking._id, { numPeople: Number(numPeople) }, token);
+        await updateBookingExtrasAPI(booking._id, { numPeople: Number(numPeople), skipWhatsApp }, token);
         setLiveBooking((prev) => ({ ...prev, numPeople: Number(numPeople) }));
       }
       toast.success("Booking updated successfully");
@@ -447,6 +450,7 @@ function UpdateBooking() {
         data.append("status",    formData.status);
         data.append("amount",    formData.amount === "" || formData.amount === null ? 0 : formData.amount);
         if (formData.proofFile) data.append("paymentProof", formData.proofFile);
+        data.append("skipWhatsApp", String(!sendWaRef.current)); // plain Update: no status WhatsApp
         const payRes = await createTransactionAndUpdateBooking(data, token);
         // Reflect updated booking returned by server
         if (payRes?.data?.booking) {
@@ -470,7 +474,7 @@ function UpdateBooking() {
           payload.quotedAmount = Number(amountsData.quotedAmount);
         if (Number(amountsData.tokenAmount) !== Number(initialAmountsData.tokenAmount))
           payload.tokenAmount = Number(amountsData.tokenAmount);
-        await updateBookingAmountsAPI(booking._id, payload, token);
+        await updateBookingAmountsAPI(booking._id, { ...payload, skipWhatsApp: !sendWaRef.current }, token);
         // Patch quoted/token/pending locally
         setLiveBooking((prev) => {
           const newQuoted  = amountsData.quotedAmount !== "" ? Number(amountsData.quotedAmount) : prev.quotedAmount;
@@ -647,11 +651,11 @@ function UpdateBooking() {
                 <div className={styles.formRow}>
                   <div className={styles.fieldGroup}>
                     <label className={styles.label}>Contact</label>
-                    <input className={styles.input} name="contact" value={customerData.contact} onChange={(e) => setCustomerData(p => ({ ...p, contact: e.target.value }))} />
+                    <input className={styles.input} name="contact" value={customerData.contact} onChange={(e) => setCustomerData(p => ({ ...p, contact: noSpaces(e.target.value) }))} />
                   </div>
                   <div className={styles.fieldGroup}>
                     <label className={styles.label}>Alternate Contact</label>
-                    <input className={styles.input} name="alternateContact" value={customerData.alternateContact} onChange={(e) => setCustomerData(p => ({ ...p, alternateContact: e.target.value }))} />
+                    <input className={styles.input} name="alternateContact" value={customerData.alternateContact} onChange={(e) => setCustomerData(p => ({ ...p, alternateContact: noSpaces(e.target.value) }))} />
                   </div>
                 </div>
                 {/* <div className={styles.formRow}>
@@ -852,9 +856,14 @@ function UpdateBooking() {
                   </div>
                 )}
 
-                <button type="submit" className={`${styles.btn} ${styles.btnPrimary}`} disabled={editLoading || isEditSubmitDisabled()}>
-                  {editLoading ? <span className={styles.spinner} /> : "Save Changes"}
-                </button>
+                <div className={styles.btnRow}>
+                  <button type="submit" className={`${styles.btn} ${styles.btnPrimary}`} disabled={editLoading || isEditSubmitDisabled()} onClick={() => { sendWaRef.current = false; }}>
+                    {editLoading && !sendWaRef.current ? <span className={styles.spinner} /> : "Update"}
+                  </button>
+                  <button type="submit" className={`${styles.btn} ${styles.btnWa}`} disabled={editLoading || isEditSubmitDisabled()} onClick={() => { sendWaRef.current = true; }}>
+                    {editLoading && sendWaRef.current ? <span className={styles.spinner} /> : "💬 Update & Notify"}
+                  </button>
+                </div>
               </form>
             </div>
           )}
@@ -1023,10 +1032,14 @@ function UpdateBooking() {
                     </>
                   )}
 
-                  {/* Single update button */}
-                  <button type="submit" className={`${styles.btn} ${styles.btnPrimary}`} disabled={paymentLoading || !anythingChanged}>
-                    {paymentLoading ? <span className={styles.spinner} /> : "Update"}
-                  </button>
+                  <div className={styles.btnRow}>
+                    <button type="submit" className={`${styles.btn} ${styles.btnPrimary}`} disabled={paymentLoading || !anythingChanged} onClick={() => { sendWaRef.current = false; }}>
+                      {paymentLoading && !sendWaRef.current ? <span className={styles.spinner} /> : "Update"}
+                    </button>
+                    <button type="submit" className={`${styles.btn} ${styles.btnWa}`} disabled={paymentLoading || !anythingChanged} onClick={() => { sendWaRef.current = true; }}>
+                      {paymentLoading && sendWaRef.current ? <span className={styles.spinner} /> : "💬 Update & Notify"}
+                    </button>
+                  </div>
                 </form>
               </div>
             </>
