@@ -1,5 +1,5 @@
-import { apiConnector } from "../../apiConnector";
-import { booking } from "../../apis";
+import { apiConnector } from "../apiConnector";
+import { booking } from "../apis";
 
 export const createBookingAPI = async (payload, token) => {
   return apiConnector(
