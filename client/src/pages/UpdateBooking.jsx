@@ -10,6 +10,7 @@ import { getAllYachtsAPI } from "../services/operations/yautAPI";
 
 import styles from "../styles/UpdateBooking.module.css";
 import YachtSelect from "../components/YachtSelect";
+import BookingHistory from "../components/BookingHistory";
 
 /* ─────────────────────────────────────────────────────────────
    MAIN COMPONENT
@@ -602,7 +603,15 @@ function UpdateBooking() {
           </div>
         </button>
         <div className={`${styles.mobileDetailsPanel} ${detailsOpen ? styles.mobilePanelOpen : ""}`}>
-          <div className={styles.mobilePanelInner}><BookingInfoContent /></div>
+          <div className={styles.mobilePanelInner}>
+            <BookingInfoContent />
+            {detailsOpen && (
+              <div style={{ marginTop: 14 }}>
+                <p className={styles.cardLabel}>History</p>
+                <BookingHistory bookingId={booking._id} />
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -614,6 +623,10 @@ function UpdateBooking() {
           <div className={styles.card}>
             <p className={styles.cardLabel}>Booking Details</p>
             <BookingInfoContent />
+          </div>
+          <div className={styles.card} style={{ marginTop: 14 }}>
+            <p className={styles.cardLabel}>History</p>
+            <BookingHistory bookingId={booking._id} />
           </div>
         </aside>
 
