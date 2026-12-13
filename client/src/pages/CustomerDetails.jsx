@@ -1,8 +1,9 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { PDFDownloadLink } from "@react-pdf/renderer";
 import BoardingPassPDF from "./BoardingPassPDF";
 import ReceiptPDF from "./ReceiptPDF";
+import { getBookingHistoryAPI } from "../services/operations/bookingAPI";
 /* ─── Helpers ─── */
 const fmtDate = (d) =>
   d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "—";
@@ -83,6 +84,39 @@ const PDFBtn = ({ doc, fileName, label, primary }) => (
 );
 
 /* ─── Main ─── */
+/* ── Booking history: who did what, newest first ── */
+const HISTORY_ICON = { created: "🆕", status: "🔄", payment: "💳", rescheduled: "📅", details: "✏️", amounts: "💰", settled: "✅" };
+const when = (d) => new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
+
+function BookingHistory({ bookingId }) {
+  const [rows, setRows] = useState(null); // null = loading
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    let live = true;
+    getBookingHistoryAPI(bookingId, localStorage.getItem("authToken"))
+      .then((r) => live && setRows(r.history || []))
+      .catch(() => live && (setErr("Could not load history"), setRows([])));
+    return () => { live = false; };
+  }, [bookingId]);
+
+  return (
+    <div className="cd-card">
+      <SectionLabel>🕘 History</SectionLabel>
+      {rows === null && <div className="cd-hist-empty">Loading…</div>}
+      {rows && rows.length === 0 && <div className="cd-hist-empty">{err || "No recorded actions yet"}</div>}
+      {rows && rows.map((h) => (
+        <div className="cd-hist-row" key={h._id}>
+          <div className="cd-hist-ic">{HISTORY_ICON[h.action] || "•"}</div>
+          <div className="cd-hist-body">
+            <div className="cd-hist-text">{h.text}</div>
+            <div className="cd-hist-meta">{h.byName || "Unknown"}{h.byType ? ` · ${h.byType === "onsite" ? "staff" : h.byType === "backdesk" ? "agent" : h.byType}` : ""} · {when(h.at)}</div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function CustomerDetails() {
   const { state }   = useLocation();
   const navigate    = useNavigate();
@@ -296,6 +330,8 @@ export default function CustomerDetails() {
               />
             </div>
 
+            <BookingHistory bookingId={booking._id} />
+
           </div>
         </div>
 
@@ -454,6 +490,15 @@ const CSS = `
   .cd-ref-bottom { margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.1); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
   .cd-ref-meta-label { font-size: 10px; color: rgba(148,163,184,0.7); margin-bottom: 2px; }
   .cd-ref-meta-value { font-size: 13px; font-weight: 700; color: #e2e8f0; }
+
+  /* ── History ── */
+  .cd-hist-row { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid #f1f5f9; }
+  .cd-hist-row:first-of-type { border-top: 0; }
+  .cd-hist-ic { width: 28px; height: 28px; border-radius: 50%; background: #f1f5f9; display: flex; align-items: center; justify-content: center; font-size: 13px; flex-shrink: 0; }
+  .cd-hist-body { min-width: 0; }
+  .cd-hist-text { font-size: 13px; font-weight: 600; color: #0f172a; line-height: 1.35; word-break: break-word; }
+  .cd-hist-meta { font-size: 11px; color: #64748b; margin-top: 2px; }
+  .cd-hist-empty { font-size: 12.5px; color: #94a3b8; padding: 6px 0; }
 
   /* ── Download buttons ── */
   .cd-dl-wrap { display: flex; flex-direction: column; gap: 10px; }

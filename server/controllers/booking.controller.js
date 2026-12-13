@@ -6,6 +6,8 @@ import { sendEmail } from "../utils/sendEmail.js";
 import { YachtModel } from "../models/yacht.model.js";
 import { sendNotification } from "../services/notification.service.js";
 import { EmployeeModel } from "../models/employee.model.js";
+import { BookingHistoryModel } from "../models/bookingHistory.model.js";
+import { logBooking, diffText } from "../services/bookingHistory.service.js";
 import { syncDayLayout } from "../utils/daySlots.js";
 import {
   notifyBookingStatus,
@@ -196,7 +198,7 @@ export const createBooking = async (req, res, next) => {
     // (skipped when the user chose "Create" without WhatsApp)
     if (!skipWhatsApp) notifyBookingStatus(booking._id, { initial: true });
 
-    console.log("booking : ", booking);
+    logBooking(req, booking, "created", `Booking created as ${booking.status}`);
     res.status(201).json({ success: true, booking });
   } catch (err) {
     console.error("Create booking error:", err);
@@ -244,6 +246,11 @@ export const updateBooking = async (req, res, next) => {
     if (status && status !== booking.status && !silentRequested(req)) {
       notifyBookingStatus(bookingId, { waitForPayment: status === "confirmed" });
     }
+
+    const parts = [];
+    if (status && status !== booking.status) parts.push(`Status: ${booking.status} → ${status}`);
+    if (amount) parts.push(`Payment ₹${Number(amount).toLocaleString("en-IN")} recorded`);
+    logBooking(req, booking, status && status !== booking.status ? "status" : "payment", parts.join("; "));
 
     return res.status(200).json(updatedBooking);
   } catch (error) {
@@ -516,6 +523,8 @@ export const updateBookingYachtInfo = async (req, res, next) => {
     // WhatsApp: yacht / date / time change (no message if nothing really changed)
     if (!silentRequested(req)) notifyBookingUpdated(booking._id, waBefore, snapshot(booking, yacht.name));
 
+    logBooking(req, booking, "rescheduled", diffText(waBefore, snapshot(booking, yacht.name), [["yachtName", "Yacht"], ["date", "Date"], ["startTime", "Start"], ["endTime", "End"]]));
+
     res.status(200).json({
       success: true,
       message: "Booking updated successfully",
@@ -555,6 +564,8 @@ export const updateBookingExtraDetails = async (req, res, next) => {
 
     // WhatsApp: group size / inclusions changed
     if (!silentRequested(req)) notifyBookingUpdated(booking._id, waBefore, snapshot(booking));
+
+    logBooking(req, booking, "details", diffText(waBefore, snapshot(booking), [["numPeople", "Guests"], ["extraDetails", "Extra details", "edited"]]));
 
     res.status(200).json({
       success: true,
@@ -668,6 +679,8 @@ export const updateBookingAmounts = async (req, res, next) => {
       .populate("yachtId", "name")
       .populate("company", "name");
 
+    logBooking(req, booking, "amounts", diffText(waBefore, snapshot(booking), [["quotedAmount", "Quoted", "money"], ["tokenAmount", "Token", "money"]]));
+
     return res.status(200).json({
       success: true,
       message: "Booking amounts updated successfully",
@@ -769,7 +782,27 @@ export const settleBooking = async (req, res, next) => {
     }
 
     await booking.save();
+    logBooking(req, booking, "settled", booking.settledAmount === null ? "Un-settled" : `Settled ₹${Number(booking.settledAmount).toLocaleString("en-IN")}`);
     res.json({ success: true, booking });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/* ───────────── history: who did what on a booking ───────────── */
+export const getBookingHistory = async (req, res, next) => {
+  try {
+    const booking = await BookingModel.findById(req.params.id).select("employeeId company").lean();
+    if (!booking) return res.status(404).json({ error: "Booking not found" });
+
+    const mine = [].concat(req.user.company || []).map(String);
+    if (!mine.includes(String(booking.company))) return res.status(403).json({ error: "Not allowed" });
+    if (req.user.type === "backdesk" && String(booking.employeeId) !== String(req.user.id)) {
+      return res.status(403).json({ error: "You are not allowed to view this booking" });
+    }
+
+    const history = await BookingHistoryModel.find({ booking: booking._id }).sort({ at: -1 }).limit(200).lean();
+    res.json({ success: true, history });
   } catch (err) {
     next(err);
   }

@@ -2,6 +2,7 @@ import express from "express";
 import {
   createBooking,
   getBookings,
+  getBookingHistory,
   getBookingById,
   updateBooking,
   updateBookingYachtInfo,
@@ -23,6 +24,7 @@ router.post("/", authMiddleware, validate(bookingSchema), createBooking);
 router.get("/", authMiddleware, getBookings);
 router.get("/public/:id", getPublicBookingByTicket);        // ⚠️ must be before /:id
 router.get("/past", authMiddleware, getPastBookings);           // Reports page — past bookings
+router.get("/:id/history", authMiddleware, getBookingHistory);   // who did what on this booking
 router.get("/:id", authMiddleware, getBookingById);
 
 router.put("/:id", authMiddleware, noStaffWrite, updateBooking);                                      // Update status + payment

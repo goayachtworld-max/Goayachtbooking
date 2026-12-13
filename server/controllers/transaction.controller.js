@@ -5,6 +5,7 @@ import { deleteAvailabilityForBooking } from "./availability.controller.js";
 import { EmployeeModel } from "../models/employee.model.js";
 import { sendNotification } from "../services/notification.service.js";
 import { notifyBookingStatus } from "../services/bookingWhatsApp.service.js";
+import { logBooking } from "../services/bookingHistory.service.js";
 
 export const createTransactionAndUpdateBooking = async (req, res, next) => {
   const session = await mongoose.startSession();
@@ -114,6 +115,15 @@ export const createTransactionAndUpdateBooking = async (req, res, next) => {
   // 🚫 OUTSIDE TRANSACTION (SIDE EFFECTS ONLY)
   // ====================================================
 
+  // history: the payment, and the status change it caused (if any)
+  logBooking(
+    req,
+    populatedBooking,
+    "payment",
+    `${type} payment ₹${Number(amount).toLocaleString("en-IN")} recorded` +
+      (populatedBooking?.status && populatedBooking.status !== statusBefore ? `; Status: ${statusBefore} → ${populatedBooking.status}` : "")
+  );
+
   // WhatsApp: customer gets a message only when this request really changed the status
   // (not when Create Booking was used without WhatsApp: its advance payment must stay silent too)
   if (!skipWhatsApp && populatedBooking?.status && populatedBooking.status !== statusBefore) {
@@ -192,6 +202,8 @@ export const createTransaction = async (req, res, next) => {
       },
       { new: true }
     ).populate("customerId employeeId transactionIds");
+
+    logBooking(req, updatedBooking, "payment", `${req.body.type || "payment"} payment ₹${Number(amount).toLocaleString("en-IN")} recorded`);
 
     res.status(201).json({
       success: true,
@@ -272,6 +284,8 @@ export const updateTransaction = async (req, res, next) => {
       { new: true }
     );
     console.log("✅ [updateTransaction] booking updated — new pendingAmount:", updatedBooking?.pendingAmount);
+
+    logBooking(req, updatedBooking, "payment", `Payment edited: ₹${Number(oldAmount).toLocaleString("en-IN")} → ₹${Number(newAmount).toLocaleString("en-IN")}`);
 
     return res.status(200).json({
       success: true,

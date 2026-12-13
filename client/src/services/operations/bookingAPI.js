@@ -1,5 +1,5 @@
-import { apiConnector } from "../apiConnector";
-import { booking } from "../apis";
+import { apiConnector } from "../../apiConnector";
+import { booking } from "../../apis";
 
 export const createBookingAPI = async (payload, token) => {
   return apiConnector(
@@ -107,4 +107,10 @@ export const getPastBookingsAPI = async (token, filters = {}) => {
     Authorization: `Bearer ${token}`,
   });
   return response;
+};
+export const getBookingHistoryAPI = async (id, token) => {
+  const response = await apiConnector("GET", booking.BOOKING_HISTORY_API(id), null, {
+    Authorization: `Bearer ${token}`,
+  });
+  return response.data;
 };

@@ -35,6 +35,7 @@ export const booking = {
   CREATE_PUBLIC_BOOKING_API: `${BASE_URL}/bookings/public`,
   UPDATE_BOOKING_AMOUNTS_API: (bookingId) => `${BASE_URL}/bookings/${bookingId}/amounts`, // Admin only
   GET_PAST_BOOKINGS_API: `${BASE_URL}/bookings/past`,
+  BOOKING_HISTORY_API: (id) => `${BASE_URL}/bookings/${id}/history`,
 };
 
 export const transaction = {
