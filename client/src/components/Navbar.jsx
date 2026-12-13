@@ -322,8 +322,8 @@ function Navbar({ user, onLogout }) {
 
   const homeItem = {
     label: "Home",
-    to: user?.type === "admin" ? "/admin" : "/bookings",
-    path: user?.type === "admin" ? "/admin" : "/bookings",
+    to: ["admin", "onsite"].includes(user?.type) ? "/admin" : "/bookings",
+    path: ["admin", "onsite"].includes(user?.type) ? "/admin" : "/bookings",
     icon: (
       <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="currentColor" viewBox="0 0 16 16">
         <path d="M8.354 1.146a.5.5 0 0 0-.708 0l-6 6A.5.5 0 0 0 1.5 7.5v7a.5.5 0 0 0 .5.5h4.5v-4h3v4H14a.5.5 0 0 0 .5-.5v-7a.5.5 0 0 0-.146-.354L8.354 1.146z"/>
@@ -401,7 +401,7 @@ function Navbar({ user, onLogout }) {
       >
         {/* ── Dashboard link ── */}
         <button
-          onClick={() => navigate(user?.type === "admin" ? "/admin" : "/bookings")}
+          onClick={() => navigate(["admin", "onsite"].includes(user?.type) ? "/admin" : "/bookings")}
           style={{
             background: "none", border: "none", cursor: "pointer",
             flexShrink: 0, padding: "4px 14px 4px 4px",
