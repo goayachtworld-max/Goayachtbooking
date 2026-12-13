@@ -222,7 +222,7 @@ function Navbar({ user, onLogout }) {
           <path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16zm7-8A7 7 0 1 1 1 8a7 7 0 0 1 14 0z"/>
         </svg>
       ),
-      show: user?.type === "admin" || user?.type === "backdesk",
+      show: user?.type === "admin" || user?.type === "backdesk" || user?.type === "onsite",
     },
     {
       label: "Calendar",
@@ -234,7 +234,7 @@ function Navbar({ user, onLogout }) {
           <path d="M3.5 0a.5.5 0 0 1 .5.5V1h8V.5a.5.5 0 0 1 1 0V1h1a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2h1V.5a.5.5 0 0 1 .5-.5zM1 4v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V4H1z"/>
         </svg>
       ),
-      show: user?.type === "admin" || user?.type === "backdesk",
+      show: user?.type === "admin" || user?.type === "backdesk" || user?.type === "onsite",
     },
     {
       label: "Reports",
@@ -322,8 +322,8 @@ function Navbar({ user, onLogout }) {
 
   const homeItem = {
     label: "Home",
-    to: ["admin", "onsite"].includes(user?.type) ? "/admin" : "/bookings",
-    path: ["admin", "onsite"].includes(user?.type) ? "/admin" : "/bookings",
+    to: user?.type === "admin" ? "/admin" : "/bookings",
+    path: user?.type === "admin" ? "/admin" : "/bookings",
     icon: (
       <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="currentColor" viewBox="0 0 16 16">
         <path d="M8.354 1.146a.5.5 0 0 0-.708 0l-6 6A.5.5 0 0 0 1.5 7.5v7a.5.5 0 0 0 .5.5h4.5v-4h3v4H14a.5.5 0 0 0 .5-.5v-7a.5.5 0 0 0-.146-.354L8.354 1.146z"/>
@@ -401,7 +401,7 @@ function Navbar({ user, onLogout }) {
       >
         {/* ── Dashboard link ── */}
         <button
-          onClick={() => navigate(["admin", "onsite"].includes(user?.type) ? "/admin" : "/bookings")}
+          onClick={() => navigate((user?.type === "admin" || user?.type === "onsite") ? "/admin" : "/bookings")}
           style={{
             background: "none", border: "none", cursor: "pointer",
             flexShrink: 0, padding: "4px 14px 4px 4px",

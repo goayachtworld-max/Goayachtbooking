@@ -14,6 +14,16 @@ export const createTransactionAndUpdateBooking = async (req, res, next) => {
   let statusBefore = null; // booking.status before this request (to detect a real cancellation)
 
   const { bookingId, type, amount, paymentProof, status, skipWhatsApp } = req.body;
+
+  // Staff are view-only. The one exception: the advance payment on the booking they have JUST created.
+  if (req.user.type === "onsite") {
+    const own = await BookingModel.findById(bookingId).select("employeeId createdAt").lean();
+    const justCreated = own && Date.now() - new Date(own.createdAt).getTime() < 10 * 60 * 1000;
+    if (!(type === "advance" && !status && own && String(own.employeeId) === String(req.user.id) && justCreated)) {
+      session.endSession();
+      return res.status(403).json({ success: false, message: "Staff have view-only access to bookings" });
+    }
+  }
   const incStatus = req.body.status;
   try {
     session.startTransaction();

@@ -153,7 +153,7 @@ function App() {
               path="/"
               element={
                 user
-                  ? role === "admin" ? <Navigate to="/admin" /> : <Navigate to="/bookings" />
+                  ? ["admin", "onsite"].includes(role) ? <Navigate to="/admin" /> : <Navigate to="/bookings" />
                   : <Login onLogin={handleLogin} />
               }
             />
@@ -184,7 +184,7 @@ function App() {
 
             <Route path="/availability" element={
               <ProtectedRoute user={user}>
-                {["admin", "backdesk"].includes(role) ? <Availability /> : <NotFound />}
+                {["admin", "backdesk", "onsite"].includes(role) ? <Availability /> : <NotFound />}
               </ProtectedRoute>
             } />
 
@@ -196,7 +196,7 @@ function App() {
 
             <Route path="/availability/:yachtName/:date?" element={
               <ProtectedRoute user={user}>
-                {["admin", "backdesk"].includes(role) ? <DayAvailability /> : <NotFound />}
+                {["admin", "backdesk", "onsite"].includes(role) ? <DayAvailability /> : <NotFound />}
               </ProtectedRoute>
             } />
 
@@ -244,19 +244,19 @@ function App() {
 
             <Route path="/create-booking" element={
               <ProtectedRoute user={user}>
-                {["admin", "backdesk"].includes(role) ? <CreateBooking /> : <NotFound />}
+                {["admin", "backdesk", "onsite"].includes(role) ? <CreateBooking /> : <NotFound />}
               </ProtectedRoute>
             } />
 
             <Route path="/update-booking" element={
               <ProtectedRoute user={user}>
-                {["admin", "backdesk", "onsite"].includes(role) ? <UpdateBooking /> : <NotFound />}
+                {["admin", "backdesk"].includes(role) ? <UpdateBooking /> : <NotFound />}
               </ProtectedRoute>
             } />
 
             <Route path="/edit-booking" element={
               <ProtectedRoute user={user}>
-                {["admin", "backdesk", "onsite"].includes(role) ? <EditBookingDetails /> : <NotFound />}
+                {["admin", "backdesk"].includes(role) ? <EditBookingDetails /> : <NotFound />}
               </ProtectedRoute>
             } />
 

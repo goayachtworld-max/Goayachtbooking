@@ -14,6 +14,7 @@ import {
 import { bookingSchema } from "../validators/booking.validator.js";
 import { validate } from "../middleware/validate.js";
 import { authMiddleware, onlyAdmin } from "../middleware/auth.js";
+import { noStaffWrite } from "../middleware/noStaffWrite.js";
 import { getEmployeesForBooking } from "../controllers/employee.controller.js";
 
 const router = express.Router();
@@ -24,10 +25,10 @@ router.get("/public/:id", getPublicBookingByTicket);        // ⚠️ must be be
 router.get("/past", authMiddleware, getPastBookings);           // Reports page — past bookings
 router.get("/:id", authMiddleware, getBookingById);
 
-router.put("/:id", authMiddleware, updateBooking);                                      // Update status + payment
-router.put("/reschedule/:bookingId", authMiddleware, updateBookingYachtInfo);           // Update time and yacht
-router.patch("/extra-details/:bookingId", authMiddleware, updateBookingExtraDetails);   // Update extra details
+router.put("/:id", authMiddleware, noStaffWrite, updateBooking);                                      // Update status + payment
+router.put("/reschedule/:bookingId", authMiddleware, noStaffWrite, updateBookingYachtInfo);           // Update time and yacht
+router.patch("/extra-details/:bookingId", authMiddleware, noStaffWrite, updateBookingExtraDetails);   // Update extra details
 router.patch("/:bookingId/amounts", authMiddleware, updateBookingAmounts);              // Admin: update quoted/token amounts
-router.patch("/:bookingId/settle", authMiddleware, settleBooking);                       // Reports: settle / un-settle
+router.patch("/:bookingId/settle", authMiddleware, noStaffWrite, settleBooking);                       // Reports: settle / un-settle
 
 export default router;

@@ -290,7 +290,7 @@ function Login({ onLogin }) {
         localStorage.setItem("authToken", token);
         localStorage.setItem(LS_IDENTIFIER, identifier.trim());
         onLogin({ ...employee, token });
-        navigate(employee.type === "admin" ? "/admin" : "/bookings");
+        navigate(["admin", "onsite"].includes(employee.type) ? "/admin" : "/bookings");
       } else { setError("Login failed. Please try again."); }
     } catch (err) {
       setError(err.response?.data?.message || "Login failed. Try again.");

@@ -85,10 +85,8 @@ export const createBooking = async (req, res, next) => {
       bookingStatus =
         incomingBookingStatus === "confirmed" ? "confirmed" : "pending";
       tripStatus = bookingStatus === "confirmed" ? "initiated" : "pending";
-    } else if (["staff", "onsite"].includes(req.user.type)) {
-      bookingStatus = "confirmed";
-      tripStatus = "initiated";
     }
+    // everyone else (agent / staff) creates a PENDING booking; an admin confirms it
 
     // 4️⃣ Trip end datetime
     const [year, month, day] = date.split("-");

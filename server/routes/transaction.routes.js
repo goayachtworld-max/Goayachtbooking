@@ -1,6 +1,7 @@
 import express from "express";
 import { createTransaction, getTransactions, getTransactionById, createTransactionAndUpdateBooking, updateTransaction } from "../controllers/transaction.controller.js";
 import { transactionSchema } from "../validators/transaction.validator.js";
+import { noStaffWrite } from "../middleware/noStaffWrite.js";
 import { validate } from "../middleware/validate.js";
 import { authMiddleware } from "../middleware/auth.js";
 import { upload, uploadToCloudinary } from "../middleware/upload.js";
@@ -10,6 +11,7 @@ const router = express.Router();
 router.post(
   "/",
   authMiddleware,
+  noStaffWrite,
   upload.single("paymentProof"),
   (req, res, next) => {
     if (req.file) req.body.paymentProof = "https://res.cloudinary.com/demo/image/upload/v1691234567/yaut/payment/sample-proof.jpg";
@@ -42,7 +44,7 @@ router.post(
 );
 
 router.get("/", authMiddleware, getTransactions);
-router.patch("/:id", authMiddleware, updateTransaction);
+router.patch("/:id", authMiddleware, noStaffWrite, updateTransaction);
 router.get("/:id", authMiddleware, getTransactionById);
 
 export default router;
