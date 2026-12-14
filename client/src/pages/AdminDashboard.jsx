@@ -144,6 +144,7 @@ const MAX_PILLS = 3;
 
 export default function AdminDashboard({ user }) {
   const navigate = useNavigate();
+  const isStaff = user?.type === "onsite"; // staff: all stat cards, but navigation only to today
   const [stats, setStats]           = useState({ today:0, upcoming7Days:0, month:0, createdToday:0, confirmed:0, pending:0, cancelled:0, completed:0 });
   const [loaded, setLoaded]         = useState(false);
   const [cardsReady, setCardsReady] = useState(false);
@@ -380,8 +381,8 @@ export default function AdminDashboard({ user }) {
             <div
               key={s.label}
               className={`${styles.statCard} ${cardsReady ? styles.statCardVisible : ""}`}
-              style={{ "--card-accent": s.accent, transitionDelay:`${i*45}ms` }}
-              onClick={() => loaded ? navigate(s.nav) : undefined}
+              style={{ "--card-accent": s.accent, transitionDelay:`${i*45}ms`, ...(isStaff && s.label !== "Today" ? { cursor: "default" } : {}) }}
+              onClick={() => (loaded && (!isStaff || s.label === "Today") ? navigate(s.nav) : undefined)}
             >
               <div className={styles.statCardLeft}>
                 {loaded ? <span className={styles.statValue}>{s.value}</span> : <span className={styles.skelNum} />}
@@ -543,6 +544,7 @@ export default function AdminDashboard({ user }) {
               <span className={styles.sectionLabelText}>Demands · Next 3 Days</span>
               <div className={styles.sectionLabelLine} />
               <button
+                hidden={isStaff}
                 onClick={() => navigate("/bookings", { state: { openTab: "demands" } })}
                 style={{ fontSize:"0.65rem", fontWeight:700, color:"#0a2d4a", background:"none", border:"none", cursor:"pointer", whiteSpace:"nowrap", textDecoration:"underline", flexShrink:0 }}
               >View all</button>
@@ -559,7 +561,7 @@ export default function AdminDashboard({ user }) {
                 return (
                   <div
                     key={d._id}
-                    onClick={() => navigate("/bookings", { state: { openTab: "demands" } })}
+                    onClick={() => (isStaff ? undefined : navigate("/bookings", { state: { openTab: "demands" } }))}
                     style={pillBase(statusColor)}
                     onMouseEnter={e => e.currentTarget.style.boxShadow="0 4px 12px rgba(15,23,42,0.10)"}
                     onMouseLeave={e => e.currentTarget.style.boxShadow="none"}
@@ -625,6 +627,8 @@ export default function AdminDashboard({ user }) {
           </>
         )}
 
+        {!isStaff && (
+        <>
         {/* ── 4. Management ── */}
         <div className={styles.sectionLabel} style={{ marginTop: 20 }}>
           <span className={styles.sectionLabelText}>Management</span>
@@ -650,6 +654,8 @@ export default function AdminDashboard({ user }) {
             </div>
           ))}
         </div>
+        </>
+        )}
 
       </div>
     </div>

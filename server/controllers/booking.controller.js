@@ -258,6 +258,18 @@ export const updateBooking = async (req, res, next) => {
   }
 };
 
+// Staff (onsite) see today's and past bookings plus the ones they created themselves - never other people's future bookings.
+const startOfTomorrow = () => {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + 1);
+  return d;
+};
+const staffCanSee = (user, booking) =>
+  user.type !== "onsite" ||
+  String(booking.employeeId?._id || booking.employeeId) === String(user.id) ||
+  new Date(booking.date) < startOfTomorrow();
+
 export const getBookings = async (req, res) => {
   try {
     const { date, status, employeeId: filterEmployee } = req.query;
@@ -290,6 +302,9 @@ export const getBookings = async (req, res) => {
     // 🔐 ROLE-BASED ACCESS CONTROL
     if (type === "backdesk") {
       filter.employeeId = loggedInEmployeeId;
+    }
+    if (type === "onsite") {
+      filter.$and = [{ $or: [{ date: { $lt: startOfTomorrow() } }, { employeeId: loggedInEmployeeId }] }];
     }
 
     const bookings = await BookingModel.find(filter)
@@ -348,6 +363,9 @@ export const getBookingById = async (req, res) => {
       return res.status(403).json({
         error: "You are not allowed to view this booking",
       });
+    }
+    if (!staffCanSee(req.user, booking)) {
+      return res.status(403).json({ error: "Staff can only view today's and past bookings, or ones they created" });
     }
 
     res.json(booking);
@@ -792,7 +810,7 @@ export const settleBooking = async (req, res, next) => {
 /* ───────────── history: who did what on a booking ───────────── */
 export const getBookingHistory = async (req, res, next) => {
   try {
-    const booking = await BookingModel.findById(req.params.id).select("employeeId company").lean();
+    const booking = await BookingModel.findById(req.params.id).select("employeeId company date").lean();
     if (!booking) return res.status(404).json({ error: "Booking not found" });
 
     const mine = [].concat(req.user.company || []).map(String);
@@ -800,6 +818,7 @@ export const getBookingHistory = async (req, res, next) => {
     if (req.user.type === "backdesk" && String(booking.employeeId) !== String(req.user.id)) {
       return res.status(403).json({ error: "You are not allowed to view this booking" });
     }
+    if (!staffCanSee(req.user, booking)) return res.status(403).json({ error: "Not allowed" });
 
     const history = await BookingHistoryModel.find({ booking: booking._id }).sort({ at: -1 }).limit(200).lean();
     res.json({ success: true, history });
