@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import styles from "../styles/AdminDashboard.module.css";
-import { getBookingsAPI, getPastBookingsAPI } from "../services/operations/bookingAPI";
+import { getBookingsAPI, getPastBookingsAPI, getBookingStatsAPI } from "../services/operations/bookingAPI";
 import { getDemandsAPI } from "../services/operations/demandAPI";
 
 /* ── Cache helpers ── */
@@ -198,7 +198,8 @@ export default function AdminDashboard({ user }) {
       try {
         const token=localStorage.getItem("authToken");
         const res=await getBookingsAPI(token,{});
-        const computed=computeStats(res?.data?.bookings||[]);
+        // staff cannot list future bookings, so their numbers come from a counts-only endpoint
+        const computed = isStaff ? (await getBookingStatsAPI(token)).stats : computeStats(res?.data?.bookings||[]);
         setStats(computed); dbSetCache(uid,computed);
         const todayIST = getTodayIST();
         const todays = (res?.data?.bookings||[])

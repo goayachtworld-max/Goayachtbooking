@@ -826,3 +826,42 @@ export const getBookingHistory = async (req, res, next) => {
     next(err);
   }
 };
+
+
+/* ───────────── dashboard numbers: counts only, no booking details ─────────────
+   Staff cannot list future bookings, but their dashboard still shows correct totals. */
+export const getBookingStats = async (req, res, next) => {
+  try {
+    const { company, id, type } = req.user;
+    const IST = 5.5 * 3600 * 1000;
+    const ymd = (d) => new Date(d.getTime() + IST).toISOString().slice(0, 10);
+    const now = new Date();
+    const todayStr = ymd(now);
+    const next7Str = ymd(new Date(now.getTime() + 7 * 86400000));
+    const monthStr = todayStr.slice(0, 7);
+
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    const filter = { company, date: { $gte: start } }; // same set the bookings list uses
+    if (type === "backdesk") filter.employeeId = id;
+
+    const rows = await BookingModel.find(filter).select("date endTime status createdAt").lean();
+
+    const s = { today: 0, upcoming7Days: 0, month: 0, createdToday: 0, confirmed: 0, pending: 0, cancelled: 0, completed: 0 };
+    rows.forEach((b) => {
+      if (b.status === "cancelled") { s.cancelled++; return; }
+      const bd = b.date.toISOString().slice(0, 10);
+      const done = !!b.endTime && new Date(`${bd}T${b.endTime}:00+05:30`) < now;
+      if (done) s.completed++;
+      if (bd === todayStr) s.today++;
+      if (!done && bd > todayStr && bd <= next7Str) s.upcoming7Days++;
+      if (!done && bd.slice(0, 7) === monthStr) s.month++;
+      if (ymd(new Date(b.createdAt)) === todayStr) s.createdToday++;
+      if (!done && b.status === "confirmed") s.confirmed++;
+      if (!done && b.status === "pending") s.pending++;
+    });
+    res.json({ success: true, stats: s });
+  } catch (err) {
+    next(err);
+  }
+};

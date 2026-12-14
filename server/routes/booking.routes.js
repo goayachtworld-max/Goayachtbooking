@@ -10,6 +10,7 @@ import {
   getPublicBookingByTicket,
   updateBookingAmounts,
   getPastBookings,
+  getBookingStats,
   settleBooking,
 } from "../controllers/booking.controller.js";
 import { bookingSchema } from "../validators/booking.validator.js";
@@ -23,6 +24,7 @@ const router = express.Router();
 router.post("/", authMiddleware, validate(bookingSchema), createBooking);
 router.get("/", authMiddleware, getBookings);
 router.get("/public/:id", getPublicBookingByTicket);        // ⚠️ must be before /:id
+router.get("/stats", authMiddleware, getBookingStats);   // dashboard counts (no booking details)
 router.get("/past", authMiddleware, getPastBookings);           // Reports page — past bookings
 router.get("/:id/history", authMiddleware, getBookingHistory);   // who did what on this booking
 router.get("/:id", authMiddleware, getBookingById);

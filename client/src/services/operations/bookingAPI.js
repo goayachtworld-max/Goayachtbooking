@@ -114,3 +114,11 @@ export const getBookingHistoryAPI = async (id, token) => {
   });
   return response.data;
 };
+
+// Dashboard counts only (works for staff too: numbers, never booking details)
+export const getBookingStatsAPI = async (token) => {
+  const response = await apiConnector("GET", booking.GET_BOOKING_STATS_API, null, {
+    Authorization: `Bearer ${token}`,
+  });
+  return response.data;
+};
