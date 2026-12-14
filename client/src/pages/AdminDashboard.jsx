@@ -628,8 +628,6 @@ export default function AdminDashboard({ user }) {
           </>
         )}
 
-        {!isStaff && (
-        <>
         {/* ── 4. Management ── */}
         <div className={styles.sectionLabel} style={{ marginTop: 20 }}>
           <span className={styles.sectionLabelText}>Management</span>
@@ -655,8 +653,6 @@ export default function AdminDashboard({ user }) {
             </div>
           ))}
         </div>
-        </>
-        )}
 
       </div>
     </div>
