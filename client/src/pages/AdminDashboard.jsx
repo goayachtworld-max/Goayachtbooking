@@ -1,3 +1,4 @@
+import { PAID_ADDONS as ADDON_LIST } from "../utils/addons";
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import styles from "../styles/AdminDashboard.module.css";
@@ -113,26 +114,17 @@ const parseServices = (txt = "") =>
     .map((l) => l.replace(/^-\s*/, "").trim())
     .filter(Boolean);
 
-const hasDrone = (extras) => extras.includes("Drone");
-const hasDslr  = (extras) => extras.includes("DSLR");
-
-// "Drone - Photography & Videography" -> "Drone", "DSLR Photography" -> "DSLR"
-const shortLabel = (s) => (/drone/i.test(s) ? "Drone" : /dslr/i.test(s) ? "DSLR" : s);
+// "Drone Videography" -> "Drone", "DSLR Photography" -> "DSLR Photo", ...
+const shortLabel = (s) => ADDON_LIST.find((a) => s.toLowerCase().includes(a.match))?.short || s;
 
 const pillColors = (label) =>
   label === "Drone" ? { bg: "#dbeafe", fg: "#1d4ed8" }
-  : label === "DSLR" ? { bg: "#ede9fe", fg: "#6d28d9" }
+  : label.startsWith("DSLR") ? { bg: "#ede9fe", fg: "#6d28d9" }
   : { bg: "#fef3c7", fg: "#b45309" };
 
-// Same paid add-ons as ADDON_CONFIG (paid: true) in Bookings.jsx.
-// Regular inclusions (Soft Drink, Ice Cube, Water, Speaker, Crew, Snacks) are NOT listed here.
-const PAID_ADDONS = [
-  { label: "Drone",      match: "drone" },
-  { label: "DSLR",       match: "dslr" },
-  { label: "Balloon",    match: "balloon" },
-  { label: "Decoration", match: "decoration" },
-  { label: "Cake",       match: "cake" },
-];
+// Paid add-ons (shared list). Regular inclusions (Soft Drink, Ice Cube, Water, Speaker, Crew, Snacks) are NOT tags.
+const PAID_ADDONS = ADDON_LIST.map((a) => ({ label: a.short, match: a.match }));
+// const PAID_ADDONS = ["Drone","DSLR"]
 
 // Returns the labels of every paid add-on found in extraDetails
 const getExtraServices = (txt = "") => {
@@ -154,8 +146,7 @@ export default function AdminDashboard({ user }) {
   const [bookingsLoaded, setBookingsLoaded] = useState(false);
 
   /* Today-bookings filters */
-  const [filterDrone, setFilterDrone] = useState(false);
-  const [filterDslr, setFilterDslr]   = useState(false);
+  const [filterAddons, setFilterAddons] = useState([]); // add-on tags ticked in the Today filter
   const [search, setSearch]           = useState("");
 
   /* "Completed" card: optional month view. null = the usual behaviour (unchanged). */
@@ -305,9 +296,8 @@ export default function AdminDashboard({ user }) {
     const extras = getExtraServices(b.extraDetails);
 
     // Checkbox filters (OR). Nothing ticked = no filter.
-    if (filterDrone || filterDslr) {
-      const ok = (filterDrone && hasDrone(extras)) || (filterDslr && hasDslr(extras));
-      if (!ok) return false;
+    if (filterAddons.length) {
+      if (!filterAddons.some((l) => extras.includes(l))) return false;
     }
 
     // Search across visible + a few hidden fields; every typed word must match
@@ -421,14 +411,13 @@ export default function AdminDashboard({ user }) {
 
         {/* Filters */}
         <div style={{ display:"flex", flexWrap:"wrap", alignItems:"center", gap:8, marginBottom:10 }}>
-          <label style={checkLabel(filterDrone)}>
-            <input type="checkbox" checked={filterDrone} onChange={(e)=>setFilterDrone(e.target.checked)} style={{ accentColor:"#0a2d4a" }} />
-            Drone
-          </label>
-          <label style={checkLabel(filterDslr)}>
-            <input type="checkbox" checked={filterDslr} onChange={(e)=>setFilterDslr(e.target.checked)} style={{ accentColor:"#0a2d4a" }} />
-            DSLR
-          </label>
+          {PAID_ADDONS.map(({ label }) => (
+            <label key={label} style={checkLabel(filterAddons.includes(label))}>
+              <input type="checkbox" checked={filterAddons.includes(label)}
+                onChange={(e)=>setFilterAddons((p)=> e.target.checked ? [...p, label] : p.filter((x)=>x!==label))} style={{ accentColor:"#0a2d4a" }} />
+              {label}
+            </label>
+          ))}
           {/* Search bar hidden (commented out on request)
           <input
             type="text"
@@ -438,9 +427,9 @@ export default function AdminDashboard({ user }) {
             style={{ flex:"1 1 220px", maxWidth:360, fontSize:"0.78rem", padding:"6px 12px", borderRadius:99, border:"1px solid #e2e8f0", outline:"none" }}
           />
           */}
-          {(filterDrone || filterDslr || search) && (
+          {(filterAddons.length > 0 || search) && (
             <button
-              onClick={()=>{ setFilterDrone(false); setFilterDslr(false); setSearch(""); }}
+              onClick={()=>{ setFilterAddons([]); setSearch(""); }}
               style={{ fontSize:"0.68rem", fontWeight:700, color:"#64748b", background:"none", border:"none", cursor:"pointer", textDecoration:"underline" }}
             >Clear</button>
           )}

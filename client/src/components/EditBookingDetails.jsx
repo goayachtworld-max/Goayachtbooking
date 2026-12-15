@@ -1,3 +1,4 @@
+import { INCLUSIONS, PAID_NAMES, addonIcon, legacySelected } from "../utils/addons";
 import React, { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { getAllYachtsAPI } from "../services/operations/yautAPI";
@@ -78,20 +79,7 @@ function EditBookingDetails() {
 
     const [showExtraNotes, setShowExtraNotes] = useState(false);
 
-    const extraOptions = {
-        inclusions: [
-            "Soft Drink",
-            "Ice Cube",
-            "Water Bottles",
-            "Bluetooth Speaker",
-            "Captain & Crew",
-            "Snacks"
-        ],
-        paidServices: [
-            "DSLR Photography",
-            "Drone - Photography & Videography",
-        ],
-    };
+    const extraOptions = { inclusions: INCLUSIONS, paidServices: PAID_NAMES };
 
     const handleExtraToggle = (label) => {
         setSelectedExtras((prev) =>
@@ -486,7 +474,7 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
 
                                 <h6 className="fw-bold">Paid Services</h6>
                                 <div className="row">
-                                    {extraOptions.paidServices.map((item) => (
+                                    {[...extraOptions.paidServices, ...legacySelected(selectedExtras)].map((item) => (
                                         <div className="col-md-6" key={item}>
                                             <div className="form-check">
                                                 <input
@@ -495,7 +483,7 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
                                                     checked={selectedExtras.includes(item)}
                                                     onChange={() => handleExtraToggle(item)}
                                                 />
-                                                <label className="form-check-label">{item}</label>
+                                                <label className="form-check-label">{addonIcon(item)} {item}</label>
                                             </div>
                                         </div>
                                     ))}

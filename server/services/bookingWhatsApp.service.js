@@ -151,14 +151,16 @@ const sanitizeText = (text = "") =>
     .trim();
 
 const INCLUSION_KEYS = ["Soft Drink", "Ice Cube", "Water Bottles", "Bluetooth Speaker", "Captain", "Snacks"];
-const PAID_SERVICE_KEYS = ["Drone - Photography & Videography", "DSLR Photography"];
+// Paid add-ons (keep in sync with client/src/utils/addons.js). Matched case-insensitively.
+const PAID_SERVICE_KEYS = ["drone", "dslr", "ballo", "real flower", "artificial flower", "cake", "beer", "champagne", "decoration"];
+const isPaidService = (line) => PAID_SERVICE_KEYS.some((k) => line.toLowerCase().includes(k)) || /\b(dj|food)\b/i.test(line);
 
 const parseExtras = (extraDetails) => {
   const extra = sanitizeText(extraDetails || "");
   const lines = extra.split("\n").map((l) => l.trim()).filter(Boolean);
   const bullets = (arr) => arr.map((i) => `* ${i.replace(/^-/, "").trim()}`).join("\n");
   const inclusions = lines.filter((i) => INCLUSION_KEYS.some((k) => i.includes(k)));
-  const paidServices = lines.filter((i) => PAID_SERVICE_KEYS.some((k) => i.includes(k)));
+  const paidServices = extra.split("Notes:")[0].split("\n").map((l) => l.trim()).filter(Boolean).filter(isPaidService);
   const notes = extra.includes("Notes:") ? extra.split("Notes:").slice(1).join("Notes:").trim() : "";
   return (
     (inclusions.length ? `\n\nExtra Inclusions:\n${bullets(inclusions)}` : "") +

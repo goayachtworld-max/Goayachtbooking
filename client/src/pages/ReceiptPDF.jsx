@@ -1,3 +1,4 @@
+import { paidLines } from "../utils/addons";
 import {
   Document, Page, Text, View, StyleSheet, Line, Svg,
 } from "@react-pdf/renderer";
@@ -52,7 +53,7 @@ const parseExtras = (raw = "") => {
   const txt = raw.replace(/\u2022|\u2023|\u25E6/g,"-").replace(/\u200B|\u200C|\u200D|\uFEFF/g,"").replace(/\r\n/g,"\n").replace(/\n{2,}/g,"\n").trim();
   const lines = txt.split("\n").map((l) => l.trim()).filter(Boolean);
   const inclusions = lines.filter((l) => ["Soft Drink","Ice","Music","Water","Bluetooth","Captain","Snacks"].some((k) => l.includes(k)));
-  const paid = lines.filter((l) => ["Drone","DSLR","Food","DJ","Photography"].some((k) => l.includes(k)));
+  const paid = paidLines(txt);
   return { inclusions, paid };
 };
 

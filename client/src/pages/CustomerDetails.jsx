@@ -1,3 +1,4 @@
+import { paidLines } from "../utils/addons";
 import React from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { PDFDownloadLink } from "@react-pdf/renderer";
@@ -33,7 +34,6 @@ const STEPS = [
 ];
 
 const INCL_KEYS  = ["Soft Drink", "Ice Cube", "Water Bottles", "Bluetooth Speaker", "Captain", "Snacks"];
-const ADDON_KEYS = ["Drone", "DSLR", "Food", "DJ"];
 
 const sanitize = (s = "") =>
   s.replace(/[\u2022\u2023\u25E6]/g, "-").replace(/[\u200B-\u200D\uFEFF]/g, "").replace(/\r\n/g, "\n").replace(/\n{2,}/g, "\n").trim();
@@ -42,7 +42,7 @@ function parseExtras(raw = "") {
   const lines = sanitize(raw).split("\n").map((l) => l.trim()).filter(Boolean);
   return {
     incl:   lines.filter((l) => INCL_KEYS.some((k) => l.includes(k))),
-    addons: lines.filter((l) => ADDON_KEYS.some((k) => l.includes(k))),
+    addons: paidLines(sanitize(raw)),
     notes:  raw.includes("Notes:") ? raw.split("Notes:").slice(1).join("Notes:").trim() : "",
   };
 }

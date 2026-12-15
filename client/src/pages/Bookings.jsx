@@ -1,3 +1,4 @@
+import { PAID_ADDONS, paidLines } from "../utils/addons";
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { getBookingsAPI } from "../services/operations/bookingAPI";
@@ -177,17 +178,13 @@ function Bookings({ user }) {
 
   // ---------------- ADDON PARSER ----------------
   const ADDON_CONFIG = [
-    { key: "drone", label: "Drone", match: "Drone", paid: true },
-    { key: "dslr", label: "DSLR", match: "DSLR", paid: true },
+    ...PAID_ADDONS.map((a) => ({ key: a.short.toLowerCase().replace(/\W+/g, ""), label: a.short, match: a.match, paid: true })),
     { key: "softdrink", label: "Soft Drink", match: "Soft Drink", paid: false },
     { key: "icecube", label: "Ice Cube", match: "Ice Cube", paid: false },
     { key: "water", label: "Water", match: "Water Bottles", paid: false },
     { key: "speaker", label: "Speaker", match: "Bluetooth Speaker", paid: false },
     { key: "crew", label: "Crew", match: "Captain", paid: false },
     { key: "snacks", label: "Snacks", match: "Snacks", paid: false },
-    { key: "balloon", label: "Balloon", match: "Balloon", paid: true },
-    { key: "decoration", label: "Decoration", match: "decoration", paid: true },
-    { key: "cake", label: "Cake", match: "cake", paid: true },
   ];
 
   const parseAddons = (extraDetails = "") => {
@@ -538,9 +535,7 @@ function Bookings({ user }) {
       ["Soft Drink", "Ice Cube", "Water Bottles", "Bluetooth Speaker", "Captain", "Snacks"]
         .some((k) => i.includes(k))
     );
-    const paidServices = lines.filter((i) =>
-      ["Drone - Photography & Videography", "DSLR Photography"].some((k) => i.includes(k))
-    );
+    const paidServices = paidLines(extraDetails);
     const notes = extraDetails.includes("Notes:")
       ? extraDetails.split("Notes:").slice(1).join("Notes:").trim()
       : "";
@@ -638,9 +633,7 @@ function Bookings({ user }) {
     const inclusions = lines.filter((i) =>
       ["Soft Drink", "Ice Cube", "Water Bottles", "Bluetooth Speaker", "Captain", "Snacks"].some((k) => i.includes(k))
     );
-    const paidServices = lines.filter((i) =>
-      ["Drone - Photography & Videography", "DSLR Photography"].some((k) => i.includes(k))
-    );
+    const paidServices = paidLines(extraDetails);
     const notesRaw = extraDetails.includes("Notes:")
       ? extraDetails.split("Notes:").slice(1).join("Notes:").trim()
       : "";
@@ -1296,9 +1289,8 @@ Goa Yacht World`;
                           const extraDetails = sanitizeText(booking.extraDetails || "");
                           const lines = extraDetails.split("\n").map(l=>l.trim()).filter(Boolean);
                           const INCLUDED_KEYS = ["Soft Drink","Ice Cube","Water Bottles","Bluetooth Speaker","Captain","Snacks"];
-                          const PAID_KEYS = ["Drone - Photography & Videography","DSLR Photography"];
                           const inclusions = lines.filter(i => INCLUDED_KEYS.some(k=>i.includes(k)));
-                          const paidServices = lines.filter(i => PAID_KEYS.some(k=>i.toLowerCase().includes(k.toLowerCase())));
+                          const paidServices = paidLines(extraDetails);
                           const parts = [`Ticket Number: ${booking._id.slice(-5).toUpperCase()}`,`Yacht Name: ${booking.yachtId?.name || ""}`,`Booking Name: ${booking.customerId?.name || ""}`,`Phone Number: ${booking.customerId?.contact || ""}`,`Date: ${booking.date?.split("T")[0] || ""}`,`Time: ${to12HourFormat(booking.startTime)} - ${to12HourFormat(booking.endTime)}`,`#Pax: ${booking.numPeople}`,`Balance Amount: ${booking.pendingAmount}`];
                           if (inclusions.length) parts.push(`\nExtra Inclusions:\n${inclusions.map(i=>`* ${i.replace(/^[-*]\s*/,"").trim()}`).join("\n")}`);
                           if (paidServices.length) parts.push(`Extra Add On's Services:\n${paidServices.map(i=>`* ${i.replace(/^[-*]\s*/,"").trim()}`).join("\n")}`);
@@ -1429,9 +1421,8 @@ Goa Yacht World`;
                               const extraDetails = sanitizeText(booking.extraDetails || "");
                               const lines = extraDetails.split("\n").map((l) => l.trim()).filter(Boolean);
                               const INCLUDED_KEYS = ["Soft Drink", "Ice Cube", "Water Bottles", "Bluetooth Speaker", "Captain", "Snacks"];
-                              const PAID_KEYS = ["Drone - Photography & Videography", "DSLR Photography"];
                               const inclusions = lines.filter((i) => INCLUDED_KEYS.some((k) => i.includes(k)));
-                              const paidServices = lines.filter((i) => PAID_KEYS.some((k) => i.toLowerCase().includes(k.toLowerCase())));
+                              const paidServices = paidLines(extraDetails);
                               const parts = [
                                 `Ticket Number: ${booking._id.slice(-5).toUpperCase()}`,
                                 `Yacht Name: ${booking.yachtId?.name || ""}`,

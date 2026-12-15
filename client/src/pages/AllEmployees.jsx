@@ -151,7 +151,8 @@ const AllEmployees = () => {
     if (!editForm.name.trim())     newErrors.name          = "Name is required";
     if (!editForm.email.trim())    newErrors.email         = "Email is required";
     if (!editForm.contact.trim())  newErrors.contact       = "Contact is required";
-    if (!editForm.currentPassword) newErrors.adminPassword = "Admin password is required";
+    // the admin password is only asked when editing an ADMIN account; staff / agents are edited directly
+    if (selectedEmployee?.type === "admin" && !editForm.currentPassword) newErrors.adminPassword = "Admin password is required";
     if (editForm.newPassword && editForm.newPassword.length < 6)
       newErrors.newPassword = "Password must be at least 6 characters";
 
@@ -160,8 +161,9 @@ const AllEmployees = () => {
     try {
       const payload = {
         name: editForm.name, email: editForm.email, contact: editForm.contact,
-        adminPassword: editForm.currentPassword, isPrivate: editForm.isPrivate,
+        isPrivate: editForm.isPrivate,
       };
+      if (selectedEmployee?.type === "admin") payload.adminPassword = editForm.currentPassword;
       if (editForm.newPassword) payload.newPassword = editForm.newPassword;
 
       const res            = await updateEmployeeProfileByAdminAPI(selectedEmployee._id, payload, token);
@@ -534,22 +536,24 @@ const AllEmployees = () => {
                 <div className="emp-divider" />
                 <div className="emp-section-label">Authentication</div>
 
-                <div className="emp-field">
-                  <label className="emp-field-label">Admin Password <span className="emp-field-required">*</span></label>
-                  <div className="emp-pw-wrap">
-                    <input
-                      type={showCurrentPassword ? "text" : "password"}
-                      className={`emp-input${errors.adminPassword ? " error" : ""}`}
-                      placeholder="Your password to authorise"
-                      value={editForm.currentPassword}
-                      onChange={(e) => setEditForm({ ...editForm, currentPassword: e.target.value })}
-                    />
-                    <button type="button" className="emp-pw-toggle" onClick={() => setShowCurrentPassword(!showCurrentPassword)}>
-                      {showCurrentPassword ? "Hide" : "Show"}
-                    </button>
+                {selectedEmployee?.type === "admin" && (
+                  <div className="emp-field">
+                    <label className="emp-field-label">Admin Password <span className="emp-field-required">*</span></label>
+                    <div className="emp-pw-wrap">
+                      <input
+                        type={showCurrentPassword ? "text" : "password"}
+                        className={`emp-input${errors.adminPassword ? " error" : ""}`}
+                        placeholder="Your password to authorise"
+                        value={editForm.currentPassword}
+                        onChange={(e) => setEditForm({ ...editForm, currentPassword: e.target.value })}
+                      />
+                      <button type="button" className="emp-pw-toggle" onClick={() => setShowCurrentPassword(!showCurrentPassword)}>
+                        {showCurrentPassword ? "Hide" : "Show"}
+                      </button>
+                    </div>
+                    {errors.adminPassword && <span className="emp-field-error">{errors.adminPassword}</span>}
                   </div>
-                  {errors.adminPassword && <span className="emp-field-error">{errors.adminPassword}</span>}
-                </div>
+                )}
 
                 <div className="emp-field">
                   <label className="emp-field-label">

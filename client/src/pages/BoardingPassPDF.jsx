@@ -1,3 +1,4 @@
+import { paidLines } from "../utils/addons";
 import {
   Document,
   Page,
@@ -369,11 +370,7 @@ export default function BoardingPassPDF({ booking }) {
     )
     : [];
 
-  const paidServices = extraDetails
-    ? extraDetails.split("\n").filter((i) =>
-      ["Drone - Photography & Videography", "DSLR Photography"].some((k) => i.includes(k))
-    )
-    : [];
+  const paidServices = paidLines(extraDetails);
 
   const notes = extraDetails.includes("Notes:")
     ? extraDetails.split("Notes:").slice(1).join("Notes:").trim()

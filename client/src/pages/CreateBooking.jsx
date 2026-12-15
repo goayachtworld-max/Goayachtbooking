@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef, useMemo } from "react";
+import { INCLUSIONS, DEFAULT_INCLUSIONS, PAID_NAMES, PAID_ADDONS } from "../utils/addons";
 import { useLocation, useNavigate } from "react-router-dom";
 import BookingDatePicker from "../components/BookingDatePicker";
 import { createBookingAPI } from "../services/operations/bookingAPI";
@@ -71,31 +72,9 @@ function CreateBooking() {
   const [calculatedAmount, setCalculatedAmount] = useState(null);
   const [calculatedSettleAmount, setCalculatedSettleAmount] = useState(null);
 
-  const extraOptions = {
-    inclusions: [
-      "Soft Drink",
-      "Ice Cube",
-      "Water Bottles",
-      "Bluetooth Speaker",
-      "Captain & Crew",
-      "Snacks"
-    ],
-    paidServices: [
-      "DSLR Photography",
-      "Drone - Photography & Videography",
-      "Ballon-flowers Decoration",
-    ],
-  };
+  const extraOptions = { inclusions: INCLUSIONS, paidServices: PAID_NAMES };
 
-  const defaultInclusions = [
-    "Soft Drink",
-    "Ice Cube",
-    "Water Bottles",
-    "Bluetooth Speaker",
-    "Captain & Crew",
-  ];
-
-  const [selectedExtras, setSelectedExtras] = useState(defaultInclusions);
+  const [selectedExtras, setSelectedExtras] = useState(DEFAULT_INCLUSIONS);
 
   const [manualNotes, setManualNotes] = useState(prefill.leadNotes || "");
 
@@ -748,6 +727,8 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
           box-shadow:0 4px 18px rgba(13,74,110,.35);
         }
         .cb-submit:disabled { background:#94a3b8; box-shadow:none; cursor:not-allowed; }
+        .cb-addon-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:12px; }
+        .cb-addon-grid .cb-chip { display:flex; align-items:center; gap:8px; }
         .cb-submit-row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
         .cb-submit-row .cb-submit { padding:14px 10px; font-size:15px; }
         .cb-submit-plain { background:#fff; color:#1d6fa4; border:2px solid #1d6fa4; box-shadow:none; }
@@ -1268,11 +1249,11 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
                       ))}
                     </div>
                     <div style={{ fontSize: 12, fontWeight: 800, color: "#d97706", letterSpacing: ".5px", marginBottom: 8 }}>★ PAID ADD-ONS</div>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
-                      {extraOptions.paidServices.map((item) => (
-                        <div key={item} className={`cb-chip ${selectedExtras.includes(item) ? "a" : ""}`}
-                          onClick={() => handleExtraToggle(item)}>
-                          {selectedExtras.includes(item) ? "★" : "+"} {item}
+                    <div className="cb-addon-grid">
+                      {PAID_ADDONS.map((a) => (
+                        <div key={a.name} className={`cb-chip ${selectedExtras.includes(a.name) ? "a" : ""}`}
+                          onClick={() => handleExtraToggle(a.name)}>
+                          <span style={{ fontSize: 16 }}>{a.icon}</span> {a.name}
                         </div>
                       ))}
                     </div>

@@ -473,35 +473,37 @@ export const updateEmployeeProfileByAdmin = async (req, res) => {
       isPrivate, // ✅ added
     } = req.body;
 
-    // 1. Validate admin password
-    if (!adminPassword) {
-      return res
-        .status(400)
-        .json({ success: false, message: "Admin password is required" });
-    }
-
-    // 2. Verify admin
-    const adminId = req.user.id;
-    const admin = await EmployeeModel.findById(adminId);
-    if (!admin) {
-      return res
-        .status(401)
-        .json({ success: false, message: "Admin not found" });
-    }
-
-    const isMatch = await bcrypt.compare(adminPassword, admin.password);
-    if (!isMatch) {
-      return res
-        .status(401)
-        .json({ success: false, message: "Invalid admin password" });
-    }
-
-    // 3. Find employee
-    const employee = await EmployeeModel.findById(req.params.id);
+    // 1. Find the employee: only within the admin's own company / companies
+    const employee = await EmployeeModel.findOne({
+      _id: req.params.id,
+      company: { $in: req.user.company },
+    });
     if (!employee) {
       return res
         .status(404)
         .json({ success: false, message: "Employee not found" });
+    }
+
+    // 2. Staff and agents can be edited directly (no admin password needed).
+    //    Admin accounts stay protected: changing one still needs the admin's password.
+    if (employee.type === "admin") {
+      if (!adminPassword) {
+        return res
+          .status(400)
+          .json({ success: false, message: "Admin password is required" });
+      }
+      const admin = await EmployeeModel.findById(req.user.id);
+      if (!admin) {
+        return res
+          .status(401)
+          .json({ success: false, message: "Admin not found" });
+      }
+      const isMatch = await bcrypt.compare(adminPassword, admin.password);
+      if (!isMatch) {
+        return res
+          .status(401)
+          .json({ success: false, message: "Invalid admin password" });
+      }
     }
 
     // 4. Update allowed fields

@@ -1,3 +1,4 @@
+import { INCLUSIONS, PAID_NAMES, addonIcon, legacySelected } from "../utils/addons";
 import React, { useEffect, useState, useRef } from "react";
 import BookingDatePicker from "../components/BookingDatePicker";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -100,10 +101,7 @@ function UpdateBooking() {
     });
   };
 
-  const extraOptions = {
-    inclusions:   ["Soft Drink", "Ice Cube", "Water Bottles", "Bluetooth Speaker", "Captain & Crew", "Snacks"],
-    paidServices: ["DSLR Photography", "Drone - Photography & Videography"],
-  };
+  const extraOptions = { inclusions: INCLUSIONS, paidServices: PAID_NAMES };
 
   const handleExtraToggle = (label) =>
     setSelectedExtras((prev) => prev.includes(label) ? prev.filter((i) => i !== label) : [...prev, label]);
@@ -858,10 +856,10 @@ function UpdateBooking() {
                     </div>
                     <p className={styles.extrasGroupLabel}>Paid Services</p>
                     <div className={styles.checkGrid}>
-                      {extraOptions.paidServices.map((item) => (
+                      {[...extraOptions.paidServices, ...legacySelected(selectedExtras)].map((item) => (
                         <label key={item} className={styles.checkItem}>
                           <input type="checkbox" className={styles.checkbox} checked={selectedExtras.includes(item)} onChange={() => handleExtraToggle(item)} />
-                          {item}
+                          {addonIcon(item)} {item}
                         </label>
                       ))}
                     </div>

@@ -1,3 +1,4 @@
+import { paidLines } from "../utils/addons";
 import React, { useState, useEffect, useRef } from "react";
 import { FiEye, FiEyeOff, FiLock, FiSearch } from "react-icons/fi";
 import { useNavigate } from "react-router-dom";
@@ -325,7 +326,7 @@ function Login({ onLogin }) {
 
   const generateBoardingPassText = (booking) => {
     const inclusions  = booking.extraDetails ? booking.extraDetails.split("\n").filter(i=>["Soft Drink","Ice Cube","Water Bottles","Bluetooth Speaker","Captain","Snacks"].some(k=>i.includes(k))) : [];
-    const paidServices = booking.extraDetails ? booking.extraDetails.split("\n").filter(i=>["Drone - Photography & Videography","DSLR Photography"].some(k=>i.includes(k))) : [];
+    const paidServices = paidLines(booking.extraDetails);
     const notes = booking.extraDetails ? booking.extraDetails.split("Notes:").slice(1).join("Notes:").trim() : "";
     const tktNum = booking._id.slice(-5).toUpperCase();
     const isPending = booking.status === "pending";
@@ -337,7 +338,7 @@ function Login({ onLogin }) {
 
   const parseBoardingPass = (booking) => {
     const inclusions   = booking.extraDetails ? booking.extraDetails.split("\n").filter(i=>["Soft Drink","Ice Cube","Water Bottles","Bluetooth Speaker","Captain","Snacks"].some(k=>i.includes(k))).map(i=>i.replace("- ","").trim()) : [];
-    const paidServices = booking.extraDetails ? booking.extraDetails.split("\n").filter(i=>["Drone","DSLR"].some(k=>i.includes(k))).map(i=>i.replace("- ","").trim()) : [];
+    const paidServices = paidLines(booking.extraDetails).map(i=>i.replace(/^[-*]\s*/,"").trim());
     const notes = booking.extraDetails ? booking.extraDetails.split("Notes:").slice(1).join("").trim() : "";
     return {
       ticketId: booking._id.slice(-5).toUpperCase(), status: booking.status,
