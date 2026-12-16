@@ -72,6 +72,7 @@ function Panel({ dot, title, children }) {
 
 const blank = (companyId) => ({
   company: companyId || "",
+  assignedTo: "",
   phone: "",
   customerName: "",
   adults: "",
@@ -173,6 +174,13 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
     const cid = editing ? lead.company : form.company;
     return cid ? all.filter((y) => String(y.company) === String(cid)) : all;
   }, [meta, form.company, editing, lead]);
+  const isAdmin = meta?.me?.type === "admin";
+  const assignable = useMemo(() => {
+    const cid = editing ? lead.company : form.company;
+    return (meta?.people || []).filter(
+      (p) => ["admin", "onsite"].includes(p.type) && (!cid || (p.company || []).map(String).includes(String(cid)))
+    );
+  }, [meta, form.company, editing, lead]);
   const yachtName = yachts.find((y) => String(y._id || y.id) === String(form.yachtPreference))?.name;
 
   const today = todayIST();
@@ -268,6 +276,7 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
       email: form.email,
     };
     if (!editing && multiCompany) payload.company = form.company;
+    if (!editing && isAdmin && form.assignedTo) payload.assignedTo = form.assignedTo;
     // Re-sending an unchanged follow-up date would re-arm today's reminder, so only send changes
     if (editing ? form.nextFollowUp !== initialFollowUp.current : !!form.nextFollowUp) {
       payload.nextFollowUpAt = form.nextFollowUp || null;
@@ -350,7 +359,7 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
             <Panel dot="#1d6fa4" title="Customer">
               {!editing && multiCompany && (
                 <Field label="Company">
-                  <select className={styles.fInp} value={form.company} onChange={(e) => setForm((f) => ({ ...f, company: e.target.value, yachtPreference: "" }))} required>
+                  <select className={styles.fInp} value={form.company} onChange={(e) => setForm((f) => ({ ...f, company: e.target.value, yachtPreference: "", assignedTo: "" }))} required>
                     <option value="">Choose a company…</option>
                     {companies.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
                   </select>
@@ -363,6 +372,18 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
                 <input className={styles.fInp} type="tel" inputMode="tel" value={form.phone} onChange={set("phone")} onBlur={checkDuplicate} placeholder="+91 00000 00000" required />
                 {dupWarn && <div className={styles.fWarnMsg}>⚠ {dupWarn}</div>}
               </Field>
+              {!editing && isAdmin && assignable.length > 0 && (
+                <Field label="Assign to">
+                  <select className={styles.fInp} value={form.assignedTo} onChange={set("assignedTo")}>
+                    <option value="">Myself (default)</option>
+                    {assignable.map((p) => (
+                      <option key={p._id} value={p._id}>
+                        {p.name} ({p.type === "admin" ? "Admin" : "Staff"})
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
             </Panel>
 
             {/* ── Booking details ── */}

@@ -166,6 +166,7 @@ export const createLeadSchema = z
   .object({
     // Required only when the user belongs to several companies (checked in the controller)
     company: z.preprocess(blankToUndef, objectId("Company").optional()),
+    assignedTo: z.preprocess(blankToUndef, objectId("Assignee").optional()),
     ...leadFields,
   })
   .superRefine((d, ctx) => {

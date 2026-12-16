@@ -259,11 +259,25 @@ export const createLead = async (req, res) => {
     throw httpError(400, "Please choose a company for this lead");
   }
 
+  let assignedTo = req.user.id;
+  let assignedUser = null;
+  if (b.assignedTo && String(b.assignedTo) !== String(req.user.id)) {
+    if (req.user.type !== "admin") throw httpError(403, "Only an admin can assign leads");
+    assignedUser = await EmployeeModel.findOne({
+      _id: b.assignedTo,
+      company,
+      type: { $in: ["admin", "onsite"] },
+      status: { $ne: "inactive" },
+    }).select("name type");
+    if (!assignedUser) throw httpError(400, "That person cannot be given this lead");
+    assignedTo = assignedUser._id;
+  }
+
   const flexible = b.flexible === true;
   const lead = new LeadModel({
     company,
     createdBy: req.user.id,
-    assignedTo: req.user.id,
+    assignedTo,
     customerName: b.customerName || "",
     phone: b.phone,
     altPhone: b.altPhone || undefined,
@@ -294,14 +308,18 @@ export const createLead = async (req, res) => {
   if (b.nextFollowUpAt) lead.nextFollowUpAt = parseFollowUp(b.nextFollowUpAt);
 
   pushActivity(lead, "system", "Lead created");
+  if (assignedUser) pushActivity(lead, "system", `Assigned to ${assignedUser.name}`);
   await lead.save();
 
   console.log(`[leads] created ${lead._id} by ${req.user.id}`);
+  const wasAssignedToOther = assignedUser && String(assignedUser._id) !== String(req.user.id);
   notifyLeadChange(req, lead, {
-    title: "New lead created",
-    type: "lead_created",
+    title: wasAssignedToOther ? "New lead assigned" : "New lead created",
+    type: wasAssignedToOther ? "lead_assigned" : "lead_created",
     message: (actorName) =>
-      `${actorName} created lead for ${leadDisplay(lead)}` +
+      (wasAssignedToOther
+        ? `${actorName} assigned lead ${leadDisplay(lead)} to you`
+        : `${actorName} created lead for ${leadDisplay(lead)}`) +
       (lead.preferredDate ? ` · Date: ${prettyDate(lead.preferredDate)}` : "") +
       (lead.yachtPreferenceName ? ` · ${lead.yachtPreferenceName}` : ""),
   });
@@ -368,6 +386,15 @@ export const listLeads = async (req, res) => {
     if (wanted.length) filter.status = { $in: wanted };
   }
   if (q.source) filter.source = String(q.source);
+
+  const assigneeScope = qStr(q.assignee);
+  if (assigneeScope === "self") {
+    const me = toOid(req.user.id);
+    filter.$and = [...(filter.$and || []), { $or: assigneeIn([me]) }];
+  } else if (mongoose.isValidObjectId(assigneeScope)) {
+    const targetId = toOid(assigneeScope);
+    filter.$and = [...(filter.$and || []), { $or: assigneeIn([targetId]) }];
+  }
 
   if (qStr(q.q).trim()) {
     const raw = qStr(q.q).trim().slice(0, 60);

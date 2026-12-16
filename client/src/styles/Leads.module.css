@@ -364,6 +364,11 @@
 }
 .popMenuItem:hover { background: #f1f5f9; }
 .popMenuItemOn { background: #eff6ff; color: #1d5fd6; font-weight: 700; }
+.popMenuScroll { max-height: 280px; overflow-y: auto; min-width: 205px; }
+.popMenuDiv { height: 1px; background: #e2e8f0; margin: 3px 6px; flex-shrink: 0; }
+.popMenuName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.popMenuRole { display: inline-flex; align-items: center; gap: 5px; font-size: 0.68rem; font-weight: 600; color: #64748b; flex-shrink: 0; }
+.popMenuItemOn .popMenuRole { color: #1d5fd6; }
 
 /* ── One-tap chip strip ── */
 .chipSection {

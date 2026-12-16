@@ -120,20 +120,24 @@ export default function Leads() {
 
   // filters
   const [rememberFilters, setRememberFilters] = useState(() => localStorage.getItem(LS_REMEMBER_KEY) === "1");
-  const [view, setView] = useState(params.get("due") === "1" ? "due" : (initialSaved.view || ""));
+  const initialView = params.get("due") === "1" ? "due" : (initialSaved.view || "");
+  const [view, setView] = useState(initialView);
   const [source, setSource] = useState(initialSaved.source || "");
   const [company, setCompany] = useState(initialSaved.company || "");
+  const [assignee, setAssignee] = useState(initialSaved.assignee === "others" ? "" : (initialSaved.assignee || "")); // "" (All) | "self" | <employeeId>
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [sort, setSort] = useState(initialSaved.sort || "smart");
+  const [sort, setSort] = useState(initialSaved.sort || (initialView === "" ? "newest" : "smart"));
   const [yacht, setYacht] = useState(initialSaved.yacht || "");
   const [bookingIn, setBookingIn] = useState(initialSaved.bookingIn || "");   // "0" | "1" | "within3" | "weekend" | "2".."7" | "within7"
   const [paxRange, setPaxRange] = useState(initialSaved.paxRange || "");     // "1-10" | "11-20" | "21-"
   const [sortOpen, setSortOpen] = useState(false);
+  const [assignOpen, setAssignOpen] = useState(false);
   const [rideMoreOpen, setRideMoreOpen] = useState(false);
   const [page, setPage] = useState(1);
 
   const sortMenuRef = useRef(null);
+  const assignMenuRef = useRef(null);
   const rideMoreRef = useRef(null);
 
   // data
@@ -179,11 +183,11 @@ export default function Leads() {
         localStorage.setItem(LS_REMEMBER_KEY, "1");
         localStorage.setItem(
           LS_SAVED_KEY,
-          JSON.stringify({ view, sort, yacht, bookingIn, paxRange, source, company })
+          JSON.stringify({ view, sort, yacht, bookingIn, paxRange, source, company, assignee })
         );
       } catch { /* ignore storage errors */ }
     }
-  }, [rememberFilters, view, sort, yacht, bookingIn, paxRange, source, company]);
+  }, [rememberFilters, view, sort, yacht, bookingIn, paxRange, source, company, assignee]);
 
   const toggleRemember = () => {
     setRememberFilters((prev) => {
@@ -193,7 +197,7 @@ export default function Leads() {
           localStorage.setItem(LS_REMEMBER_KEY, "1");
           localStorage.setItem(
             LS_SAVED_KEY,
-            JSON.stringify({ view, sort, yacht, bookingIn, paxRange, source, company })
+            JSON.stringify({ view, sort, yacht, bookingIn, paxRange, source, company, assignee })
           );
         } else {
           localStorage.removeItem(LS_REMEMBER_KEY);
@@ -204,15 +208,16 @@ export default function Leads() {
     });
   };
 
-  // close sort / more-days popovers on outside tap or Escape
+  // close sort / assignee / more-days popovers on outside tap or Escape
   useEffect(() => {
-    if (!sortOpen && !rideMoreOpen) return;
+    if (!sortOpen && !assignOpen && !rideMoreOpen) return;
     const onDown = (e) => {
       if (sortOpen && sortMenuRef.current && !sortMenuRef.current.contains(e.target)) setSortOpen(false);
+      if (assignOpen && assignMenuRef.current && !assignMenuRef.current.contains(e.target)) setAssignOpen(false);
       if (rideMoreOpen && rideMoreRef.current && !rideMoreRef.current.contains(e.target)) setRideMoreOpen(false);
     };
     const onKey = (e) => {
-      if (e.key === "Escape") { setSortOpen(false); setRideMoreOpen(false); }
+      if (e.key === "Escape") { setSortOpen(false); setAssignOpen(false); setRideMoreOpen(false); }
     };
     document.addEventListener("mousedown", onDown);
     window.addEventListener("keydown", onKey);
@@ -220,7 +225,7 @@ export default function Leads() {
       document.removeEventListener("mousedown", onDown);
       window.removeEventListener("keydown", onKey);
     };
-  }, [sortOpen, rideMoreOpen]);
+  }, [sortOpen, assignOpen, rideMoreOpen]);
 
   const load = useCallback(async () => {
     const mine = ++reqId.current;
@@ -234,6 +239,7 @@ export default function Leads() {
           ...viewParams(view),
           source: source || undefined,
           company: company || undefined,
+          assignee: assignee || undefined,
           q: debouncedSearch || undefined,
           sort: sort !== "smart" ? sort : undefined,
           yacht: yacht || undefined,
@@ -251,12 +257,17 @@ export default function Leads() {
     } finally {
       if (mine === reqId.current) setLoading(false);
     }
-  }, [page, view, source, company, debouncedSearch, sort, yacht, bookingIn, paxRange, token]);
+  }, [page, view, source, company, assignee, debouncedSearch, sort, yacht, bookingIn, paxRange, token]);
 
   useEffect(() => { if (tab === "leads") load(); }, [load, tab]);
 
   const choose = (v) => {
-    setView((cur) => (cur === v ? "" : v)); // tapping the active card/chip again shows everything
+    setView((cur) => {
+      const next = cur === v ? "" : v; // tapping the active card/chip again shows everything
+      if (next === "") setSort("newest");
+      else if (cur === "" && sort === "newest") setSort("smart");
+      return next;
+    });
     setPage(1);
     if (params.get("due")) setParams({}, { replace: true });
   };
@@ -277,8 +288,8 @@ export default function Leads() {
   const resetPage = (setter) => (v) => { setter(v); setPage(1); };
 
   const clearAll = () => {
-    setView(""); setSource(""); setCompany(""); setSearch(""); setDebouncedSearch("");
-    setSort("smart"); setYacht(""); setBookingIn(""); setPaxRange(""); setPage(1);
+    setView(""); setSource(""); setCompany(""); setAssignee(""); setSearch(""); setDebouncedSearch("");
+    setSort("newest"); setYacht(""); setBookingIn(""); setPaxRange(""); setPage(1);
     if (params.get("due")) setParams({}, { replace: true });
   };
 
@@ -288,6 +299,14 @@ export default function Leads() {
   const visibleYachts = (meta.yachts || []).filter((y) => !company || String(y.company) === String(company));
   const selectedYachtName = visibleYachts.find((y) => String(y._id) === String(yacht))?.name || "";
   const selectedCompanyName = (meta.companies || []).find((c) => String(c._id) === String(company))?.name || "";
+  const assignablePeople = (meta.people || []).filter(
+    (p) => ["admin", "onsite"].includes(p.type) && (!company || (p.company || []).map(String).includes(String(company)))
+  );
+  const isUserAssignee = Boolean(assignee && assignee !== "self");
+  const selectedAssigneeName = isUserAssignee
+    ? (meta.people || []).find((p) => String(p._id) === String(assignee))?.name || "User"
+    : "";
+  const defaultSort = view === "" ? "newest" : "smart";
 
   const RIDE_PRIMARY = [
     { value: "0", label: "Today", count: cc.rideToday },
@@ -323,15 +342,20 @@ export default function Leads() {
       label: selectedCompanyName || "Company",
       clear: () => resetPage(setCompany)(""),
     },
+    assignee && {
+      key: "assignee",
+      label: `Assigned: ${assignee === "self" ? "Self" : selectedAssigneeName}`,
+      clear: () => resetPage(setAssignee)(""),
+    },
     debouncedSearch && {
       key: "search",
       label: `"${debouncedSearch}"`,
       clear: () => { setSearch(""); setDebouncedSearch(""); setPage(1); },
     },
-    sort !== "smart" && {
+    sort !== defaultSort && {
       key: "sort",
       label: `Sort: ${SORT_OPTIONS.find((s) => s.value === sort)?.label || sort}`,
-      clear: () => resetPage(setSort)("smart"),
+      clear: () => resetPage(setSort)(defaultSort),
     },
   ].filter(Boolean);
 
@@ -388,6 +412,8 @@ export default function Leads() {
   ];
 
   const pickTab = (k) => {
+    if (k === "") setSort("newest");
+    else if (view === "" && sort === "newest") setSort("smart");
     setView(k);
     setPage(1);
     if (params.get("due")) setParams({}, { replace: true });
@@ -504,17 +530,69 @@ export default function Leads() {
               )}
             </div>
 
+            <div className={styles.sortWrap} ref={assignMenuRef}>
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.btnGhost} ${styles.iconSqBtn} ${assignee ? styles.iconSqBtnOn : ""}`}
+                title={`Assigned to: ${assignee === "self" ? "Self" : assignee ? selectedAssigneeName : "All"}`}
+                aria-label="Filter by assigned user"
+                aria-expanded={assignOpen}
+                onClick={() => { setAssignOpen((v) => !v); setSortOpen(false); }}
+              >
+                <Users size={16} />
+                {assignee && <i className={styles.filterDot} />}
+              </button>
+              {assignOpen && (
+                <div className={`${styles.popMenu} ${styles.popMenuScroll}`} role="menu">
+                  <div className={styles.popMenuTitle}>Assigned to</div>
+                  {[
+                    { value: "", label: "All" },
+                    { value: "self", label: "Self" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.value || "all"}
+                      type="button"
+                      className={`${styles.popMenuItem} ${assignee === opt.value ? styles.popMenuItemOn : ""}`}
+                      onClick={() => { resetPage(setAssignee)(opt.value); setAssignOpen(false); }}
+                    >
+                      <span>{opt.label}</span>
+                      {assignee === opt.value && <Check size={14} />}
+                    </button>
+                  ))}
+                  {assignablePeople.length > 0 && <div className={styles.popMenuDiv} />}
+                  {assignablePeople.map((p) => {
+                    const targetVal = String(p._id) === String(meta?.me?.id) ? "self" : String(p._id);
+                    const isSelected = assignee === String(p._id) || (targetVal === "self" && assignee === "self");
+                    return (
+                      <button
+                        key={p._id}
+                        type="button"
+                        className={`${styles.popMenuItem} ${isSelected ? styles.popMenuItemOn : ""}`}
+                        onClick={() => { resetPage(setAssignee)(targetVal); setAssignOpen(false); }}
+                      >
+                        <span className={styles.popMenuName}>{p.name}</span>
+                        <span className={styles.popMenuRole}>
+                          {p.type === "admin" ? "Admin" : "Staff"}
+                          {isSelected && <Check size={14} />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             <div className={styles.sortWrap} ref={sortMenuRef}>
               <button
                 type="button"
-                className={`${styles.btn} ${styles.btnGhost} ${styles.iconSqBtn} ${sort !== "smart" ? styles.iconSqBtnOn : ""}`}
+                className={`${styles.btn} ${styles.btnGhost} ${styles.iconSqBtn} ${sort !== defaultSort ? styles.iconSqBtnOn : ""}`}
                 title={`Sort: ${SORT_OPTIONS.find((s) => s.value === sort)?.label || "Smart"}`}
                 aria-label="Sort leads"
                 aria-expanded={sortOpen}
-                onClick={() => setSortOpen((v) => !v)}
+                onClick={() => { setSortOpen((v) => !v); setAssignOpen(false); }}
               >
                 <ArrowUpDown size={17} />
-                {sort !== "smart" && <i className={styles.filterDot} />}
+                {sort !== defaultSort && <i className={styles.filterDot} />}
               </button>
               {sortOpen && (
                 <div className={styles.popMenu} role="menu">

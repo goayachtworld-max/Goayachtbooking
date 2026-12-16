@@ -126,6 +126,16 @@ const pillColors = (label) =>
 const PAID_ADDONS = ADDON_LIST.map((a) => ({ label: a.short, match: a.match }));
 // const PAID_ADDONS = ["Drone","DSLR"]
 
+// Grouped filter options for the "Bookings · Today" strip
+const TODAY_FILTERS = [
+  { key: "Drone",   label: "Drone",   matches: ["drone"] },
+  { key: "DSLR",    label: "DSLR",    matches: ["dslr"] }, // DSLR Video + DSLR Photo
+  { key: "Balloon", label: "Balloon", matches: ["ballo"] },
+  { key: "Flowers", label: "Flowers", matches: ["real flower", "artificial flower", "flower"] },
+  { key: "Cake",    label: "Cake",    matches: ["cake"] },
+  { key: "Drinks",  label: "Drinks",  matches: ["beer", "champagne"] },
+];
+
 // Returns the labels of every paid add-on found in extraDetails
 const getExtraServices = (txt = "") => {
   const text = (txt || "").toLowerCase();
@@ -296,9 +306,14 @@ export default function AdminDashboard({ user }) {
     const svcs   = parseServices(b.extraDetails);
     const extras = getExtraServices(b.extraDetails);
 
-    // Checkbox filters (OR). Nothing ticked = no filter.
+    // Strip filters (OR). Nothing selected = no filter.
     if (filterAddons.length) {
-      if (!filterAddons.some((l) => extras.includes(l))) return false;
+      const servicesBlock = (b.extraDetails || "").split("Notes:")[0].toLowerCase();
+      const matched = filterAddons.some((key) => {
+        const def = TODAY_FILTERS.find((f) => f.key === key);
+        return def ? def.matches.some((m) => servicesBlock.includes(m)) : false;
+      });
+      if (!matched) return false;
     }
 
     // Search across visible + a few hidden fields; every typed word must match
@@ -348,15 +363,6 @@ export default function AdminDashboard({ user }) {
     width: 320,
     boxSizing: "border-box",
     overflow: "hidden",
-  });
-
-  const checkLabel = (active) => ({
-    display: "inline-flex", alignItems: "center", gap: 6,
-    fontSize: "0.72rem", fontWeight: 700, cursor: "pointer", userSelect: "none",
-    padding: "5px 10px", borderRadius: 99,
-    border: `1px solid ${active ? "#0a2d4a" : "#e2e8f0"}`,
-    background: active ? "#0a2d4a" : "#fff",
-    color: active ? "#fff" : "#475569",
   });
 
   return (
@@ -410,33 +416,42 @@ export default function AdminDashboard({ user }) {
           >View all</button>
         </div>
 
-        {/* Filters */}
-        <div style={{ display:"flex", flexWrap:"wrap", alignItems:"center", gap:8, marginBottom:10 }}>
-          {PAID_ADDONS.map(({ label }) => (
-            <label key={label} style={checkLabel(filterAddons.includes(label))}>
-              <input type="checkbox" checked={filterAddons.includes(label)}
-                onChange={(e)=>setFilterAddons((p)=> e.target.checked ? [...p, label] : p.filter((x)=>x!==label))} style={{ accentColor:"#0a2d4a" }} />
-              {label}
-            </label>
-          ))}
-          {/* Search bar hidden (commented out on request)
-          <input
-            type="text"
-            value={search}
-            onChange={(e)=>setSearch(e.target.value)}
-            placeholder="Search name, phone, yacht, time, service…"
-            style={{ flex:"1 1 220px", maxWidth:360, fontSize:"0.78rem", padding:"6px 12px", borderRadius:99, border:"1px solid #e2e8f0", outline:"none" }}
-          />
-          */}
-          {(filterAddons.length > 0 || search) && (
-            <button
-              onClick={()=>{ setFilterAddons([]); setSearch(""); }}
-              style={{ fontSize:"0.68rem", fontWeight:700, color:"#64748b", background:"none", border:"none", cursor:"pointer", textDecoration:"underline" }}
-            >Clear</button>
-          )}
-          <span style={{ fontSize:"0.68rem", color:"#94a3b8", fontWeight:600 }}>
-            {filteredToday.length}/{todayBookings.length}
-          </span>
+        {/* Filters strip */}
+        <div className={styles.todayStripWrap}>
+          <div className={styles.todayStrip} role="group" aria-label="Filter today's bookings by service">
+            {TODAY_FILTERS.map(({ key, label }) => {
+              const active = filterAddons.includes(key);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={active}
+                  className={`${styles.todayStripBtn} ${active ? styles.todayStripBtnOn : ""}`}
+                  onClick={() =>
+                    setFilterAddons((p) =>
+                      p.includes(key) ? p.filter((x) => x !== key) : [...p, key]
+                    )
+                  }
+                >
+                  {label}
+                </button>
+              );
+            })}
+            <span className={styles.todayStripCount}>
+              {filteredToday.length}/{todayBookings.length}
+            </span>
+            {filterAddons.length > 0 && (
+              <button
+                type="button"
+                className={styles.todayStripClear}
+                title="Clear filter"
+                aria-label="Clear filter"
+                onClick={() => { setFilterAddons([]); setSearch(""); }}
+              >
+                ×
+              </button>
+            )}
+          </div>
         </div>
 
         {!bookingsLoaded ? (
