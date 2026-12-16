@@ -3,7 +3,6 @@ import { useSearchParams } from "react-router-dom";
 import {
   Phone,
   Pencil,
-  SlidersHorizontal,
   ChevronDown,
   Search,
   User,
@@ -17,6 +16,9 @@ import {
   CheckCircle2,
   IndianRupee,
   Check,
+  ArrowUpDown,
+  Bookmark,
+  X,
 } from "lucide-react";
 import styles from "../styles/Leads.module.css";
 import { getLeadsAPI, getLeadMetaAPI } from "../services/operations/leadAPI";
@@ -78,29 +80,65 @@ const WhatsAppGlyph = () => (
   </svg>
 );
 
+const LS_REMEMBER_KEY = "leads_remember_filters";
+const LS_SAVED_KEY = "leads_saved_filters";
+
+const readSavedFilters = () => {
+  try {
+    if (localStorage.getItem(LS_REMEMBER_KEY) !== "1") return {};
+    return JSON.parse(localStorage.getItem(LS_SAVED_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
+};
+
+const SORT_OPTIONS = [
+  { value: "smart", label: "Smart (default)" },
+  { value: "event", label: "Nearest booking" },
+  { value: "due", label: "Follow-up due date" },
+  { value: "pax", label: "Guests (most first)" },
+  { value: "newest", label: "Newest first" },
+  { value: "oldest", label: "Oldest first" },
+];
+
+const MORE_RIDE_DAYS = [
+  { value: "2", label: "In 2 days" },
+  { value: "4", label: "In 4 days" },
+  { value: "5", label: "In 5 days" },
+  { value: "6", label: "In 6 days" },
+  { value: "7", label: "In 7 days" },
+  { value: "within7", label: "Next 7 days" },
+];
+
 export default function Leads() {
   const token = localStorage.getItem("authToken");
   const [params, setParams] = useSearchParams();
+  const initialSaved = useRef(readSavedFilters()).current;
 
   const [tab, setTab] = useState("leads"); // leads | summary
   const [meta, setMeta] = useState({ companies: [], yachts: [], people: [], me: null });
 
   // filters
-  const [view, setView] = useState(params.get("due") === "1" ? "due" : "");
-  const [source, setSource] = useState("");
-  const [company, setCompany] = useState("");
+  const [rememberFilters, setRememberFilters] = useState(() => localStorage.getItem(LS_REMEMBER_KEY) === "1");
+  const [view, setView] = useState(params.get("due") === "1" ? "due" : (initialSaved.view || ""));
+  const [source, setSource] = useState(initialSaved.source || "");
+  const [company, setCompany] = useState(initialSaved.company || "");
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [sort, setSort] = useState("smart");
-  const [yacht, setYacht] = useState("");
-  const [bookingIn, setBookingIn] = useState("");   // "" = any, "0" = today, "3" = in 3 days ...
-  const [paxRange, setPaxRange] = useState("");     // "1-10", "11-20", "21-40", "41-"
-  const [dueFilter, setDueFilter] = useState("");   // today | tomorrow | week | overdue | none
-  const [showMore, setShowMore] = useState(false);
+  const [sort, setSort] = useState(initialSaved.sort || "smart");
+  const [yacht, setYacht] = useState(initialSaved.yacht || "");
+  const [bookingIn, setBookingIn] = useState(initialSaved.bookingIn || "");   // "0" | "1" | "within3" | "weekend" | "2".."7" | "within7"
+  const [paxRange, setPaxRange] = useState(initialSaved.paxRange || "");     // "1-10" | "11-20" | "21-"
+  const [dueFilter, setDueFilter] = useState(initialSaved.dueFilter || "");   // "overdue" | "today" | "week"
+  const [sortOpen, setSortOpen] = useState(false);
+  const [rideMoreOpen, setRideMoreOpen] = useState(false);
   const [page, setPage] = useState(1);
 
+  const sortMenuRef = useRef(null);
+  const rideMoreRef = useRef(null);
+
   // data
-  const [data, setData] = useState({ leads: [], total: 0, pages: 1, counts: {}, dueCount: 0, overdueCount: 0 });
+  const [data, setData] = useState({ leads: [], total: 0, pages: 1, counts: {}, dueCount: 0, overdueCount: 0, chipCounts: {} });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -134,6 +172,56 @@ export default function Leads() {
     const t = setTimeout(() => setDebouncedSearch(search.trim()), 350);
     return () => clearTimeout(t);
   }, [search]);
+
+  // persist filters when "remember filters" is enabled
+  useEffect(() => {
+    if (rememberFilters) {
+      try {
+        localStorage.setItem(LS_REMEMBER_KEY, "1");
+        localStorage.setItem(
+          LS_SAVED_KEY,
+          JSON.stringify({ view, sort, yacht, bookingIn, paxRange, dueFilter, source, company })
+        );
+      } catch { /* ignore storage errors */ }
+    }
+  }, [rememberFilters, view, sort, yacht, bookingIn, paxRange, dueFilter, source, company]);
+
+  const toggleRemember = () => {
+    setRememberFilters((prev) => {
+      const next = !prev;
+      try {
+        if (next) {
+          localStorage.setItem(LS_REMEMBER_KEY, "1");
+          localStorage.setItem(
+            LS_SAVED_KEY,
+            JSON.stringify({ view, sort, yacht, bookingIn, paxRange, dueFilter, source, company })
+          );
+        } else {
+          localStorage.removeItem(LS_REMEMBER_KEY);
+          localStorage.removeItem(LS_SAVED_KEY);
+        }
+      } catch { /* ignore storage errors */ }
+      return next;
+    });
+  };
+
+  // close sort / more-days popovers on outside tap or Escape
+  useEffect(() => {
+    if (!sortOpen && !rideMoreOpen) return;
+    const onDown = (e) => {
+      if (sortOpen && sortMenuRef.current && !sortMenuRef.current.contains(e.target)) setSortOpen(false);
+      if (rideMoreOpen && rideMoreRef.current && !rideMoreRef.current.contains(e.target)) setRideMoreOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") { setSortOpen(false); setRideMoreOpen(false); }
+    };
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [sortOpen, rideMoreOpen]);
 
   const load = useCallback(async () => {
     const mine = ++reqId.current;
@@ -174,15 +262,75 @@ export default function Leads() {
     setPage(1);
     if (params.get("due")) setParams({}, { replace: true });
   };
+  const toggleChip = (setter) => (val) => {
+    setter((cur) => (cur === val ? "" : val));
+    setPage(1);
+  };
   const resetPage = (setter) => (v) => { setter(v); setPage(1); };
-
-  const anyMoreFilter = yacht || bookingIn || paxRange || dueFilter || sort !== "smart";
 
   const clearAll = () => {
     setView(""); setSource(""); setCompany(""); setSearch(""); setDebouncedSearch("");
     setSort("smart"); setYacht(""); setBookingIn(""); setPaxRange(""); setDueFilter(""); setPage(1);
     if (params.get("due")) setParams({}, { replace: true });
   };
+
+  const cc = data.chipCounts || {};
+  const chipBadge = (n) => (typeof n === "number" ? ` (${n})` : "");
+
+  const visibleYachts = (meta.yachts || []).filter((y) => !company || String(y.company) === String(company));
+  const selectedYachtName = visibleYachts.find((y) => String(y._id) === String(yacht))?.name || "";
+  const selectedCompanyName = (meta.companies || []).find((c) => String(c._id) === String(company))?.name || "";
+
+  const RIDE_PRIMARY = [
+    { value: "0", label: "Today", count: cc.rideToday },
+    { value: "1", label: "Tomorrow", count: cc.rideTomorrow },
+    { value: "within3", label: "3 days", count: cc.ride3d },
+    { value: "weekend", label: "Weekend", count: cc.rideWeekend },
+  ];
+  const moreRideActive = MORE_RIDE_DAYS.find((d) => d.value === bookingIn);
+
+  const activeTags = [
+    bookingIn && {
+      key: "ride",
+      label: RIDE_PRIMARY.find((r) => r.value === bookingIn)?.label || moreRideActive?.label || `Ride in ${bookingIn}d`,
+      clear: () => resetPage(setBookingIn)(""),
+    },
+    dueFilter && {
+      key: "due",
+      label: dueFilter === "overdue" ? "Follow-up: Overdue" : dueFilter === "today" ? "Follow-up: Today" : "Follow-up: This week",
+      clear: () => resetPage(setDueFilter)(""),
+    },
+    paxRange && {
+      key: "pax",
+      label: paxRange === "21-" ? "21+ pax" : `${paxRange.replace("-", "–")} pax`,
+      clear: () => resetPage(setPaxRange)(""),
+    },
+    yacht && {
+      key: "yacht",
+      label: selectedYachtName || "Yacht",
+      clear: () => resetPage(setYacht)(""),
+    },
+    source && {
+      key: "source",
+      label: source,
+      clear: () => resetPage(setSource)(""),
+    },
+    company && {
+      key: "company",
+      label: selectedCompanyName || "Company",
+      clear: () => resetPage(setCompany)(""),
+    },
+    debouncedSearch && {
+      key: "search",
+      label: `"${debouncedSearch}"`,
+      clear: () => { setSearch(""); setDebouncedSearch(""); setPage(1); },
+    },
+    sort !== "smart" && {
+      key: "sort",
+      label: `Sort: ${SORT_OPTIONS.find((s) => s.value === sort)?.label || sort}`,
+      clear: () => resetPage(setSort)("smart"),
+    },
+  ].filter(Boolean);
 
   const counts = data.counts || {};
   const openCount = OPEN_STATUSES.reduce((n, k) => n + (counts[k] || 0), 0);
@@ -337,97 +485,209 @@ export default function Leads() {
               <Search size={17} className={styles.searchIcon} />
               <input
                 className={`${styles.input} ${styles.searchInput}`}
-                placeholder="Search name or number…"
+                placeholder="Search name, phone, yacht, note, assignee…"
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               />
+              {search && (
+                <button
+                  type="button"
+                  className={styles.searchClear}
+                  aria-label="Clear search"
+                  onClick={() => { setSearch(""); setDebouncedSearch(""); setPage(1); }}
+                >
+                  <X size={14} />
+                </button>
+              )}
             </div>
+
+            <div className={styles.sortWrap} ref={sortMenuRef}>
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.btnGhost} ${styles.iconSqBtn} ${sort !== "smart" ? styles.iconSqBtnOn : ""}`}
+                title={`Sort: ${SORT_OPTIONS.find((s) => s.value === sort)?.label || "Smart"}`}
+                aria-label="Sort leads"
+                aria-expanded={sortOpen}
+                onClick={() => setSortOpen((v) => !v)}
+              >
+                <ArrowUpDown size={17} />
+                {sort !== "smart" && <i className={styles.filterDot} />}
+              </button>
+              {sortOpen && (
+                <div className={styles.popMenu} role="menu">
+                  <div className={styles.popMenuTitle}>Sort by</div>
+                  {SORT_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      className={`${styles.popMenuItem} ${sort === opt.value ? styles.popMenuItemOn : ""}`}
+                      onClick={() => { resetPage(setSort)(opt.value); setSortOpen(false); }}
+                    >
+                      <span>{opt.label}</span>
+                      {sort === opt.value && <Check size={14} />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
-              className={`${styles.btn} ${styles.btnGhost} ${styles.filterBtn} ${showMore ? styles.filterBtnOn : ""}`}
-              title={showMore ? "Hide filters" : "Filters"}
-              aria-label={showMore ? "Hide filters" : "Filters"}
-              aria-expanded={showMore}
-              onClick={() => setShowMore((v) => !v)}
+              className={`${styles.btn} ${styles.btnGhost} ${styles.iconSqBtn} ${rememberFilters ? styles.iconSqBtnOn : ""}`}
+              title={rememberFilters ? "Remembering last filters (tap to turn off)" : "Remember last filters"}
+              aria-label="Remember last filters"
+              aria-pressed={rememberFilters}
+              onClick={toggleRemember}
             >
-              <span className={styles.filterIc}>
-                <SlidersHorizontal size={17} />
-                {(anyMoreFilter || source || company) && <i className={styles.filterDot} />}
-              </span>
-              <span className={styles.filterTx}>{showMore ? "Fewer filters" : `Filters${anyMoreFilter || source || company ? " •" : ""}`}</span>
-              <span className={styles.filterTxShort}>Filters</span>
-              <ChevronDown size={15} className={`${styles.filterChev} ${showMore ? styles.filterChevOpen : ""}`} />
+              <Bookmark size={16} fill={rememberFilters ? "currentColor" : "none"} />
             </button>
           </div>
 
-          {showMore && (
-            <div className={styles.moreFilters}>
-              <div>
-                <div className={styles.label}>Source</div>
-                <select className={styles.select} value={source} onChange={(e) => resetPage(setSource)(e.target.value)}>
-                  <option value="">All sources</option>
-                  {SOURCES.map((s) => <option key={s}>{s}</option>)}
-                </select>
-              </div>
-              {multiCompany && (
-                <div>
-                  <div className={styles.label}>Company</div>
-                  <select className={styles.select} value={company} onChange={(e) => resetPage(setCompany)(e.target.value)}>
-                    <option value="">All companies</option>
-                    {meta.companies.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
-                  </select>
+          {/* One-tap always-visible chip strip */}
+          <div className={styles.chipSection}>
+            <div className={styles.chipRowWrap}>
+              <span className={styles.chipGroupLbl}>Rides:</span>
+              <div className={styles.chipScroll}>
+                {RIDE_PRIMARY.map((r) => (
+                  <button
+                    key={r.value}
+                    type="button"
+                    className={`${styles.fChipBtn} ${bookingIn === r.value ? styles.fChipBtnOn : ""}`}
+                    onClick={() => toggleChip(setBookingIn)(r.value)}
+                  >
+                    {r.label}{chipBadge(r.count)}
+                  </button>
+                ))}
+                <div className={styles.moreChipWrap} ref={rideMoreRef}>
+                  <button
+                    type="button"
+                    className={`${styles.fChipBtn} ${moreRideActive ? styles.fChipBtnOn : ""}`}
+                    aria-expanded={rideMoreOpen}
+                    onClick={() => setRideMoreOpen((v) => !v)}
+                  >
+                    <span>{moreRideActive ? moreRideActive.label : "+ More"}</span>
+                    <ChevronDown size={13} />
+                  </button>
+                  {rideMoreOpen && (
+                    <div className={styles.popMenu}>
+                      {MORE_RIDE_DAYS.map((d) => (
+                        <button
+                          key={d.value}
+                          type="button"
+                          className={`${styles.popMenuItem} ${bookingIn === d.value ? styles.popMenuItemOn : ""}`}
+                          onClick={() => { toggleChip(setBookingIn)(d.value); setRideMoreOpen(false); }}
+                        >
+                          <span>{d.label}</span>
+                          {bookingIn === d.value && <Check size={14} />}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              )}
-              <div>
-                <div className={styles.label}>Yacht</div>
-                <select className={styles.select} value={yacht} onChange={(e) => resetPage(setYacht)(e.target.value)}>
-                  <option value="">All yachts</option>
-                  {(meta.yachts || []).filter((y) => !company || String(y.company) === String(company)).map((y) => <option key={y._id} value={y._id}>{y.name}</option>)}
-                </select>
               </div>
-              <div>
-                <div className={styles.label}>Booking in</div>
-                <select className={styles.select} value={bookingIn} onChange={(e) => resetPage(setBookingIn)(e.target.value)}>
-                  <option value="">Any time</option>
-                  <option value="0">Today</option>
-                  {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>In {n} day{n > 1 ? "s" : ""}</option>)}
-                </select>
+            </div>
+
+            <div className={styles.chipRowWrap}>
+              <span className={styles.chipGroupLbl}>Follow-up:</span>
+              <div className={styles.chipScroll}>
+                <button
+                  type="button"
+                  className={`${styles.fChipBtn} ${dueFilter === "overdue" ? styles.fChipBtnDangerOn : (cc.dueOverdue > 0 ? styles.fChipBtnDanger : "")}`}
+                  onClick={() => toggleChip(setDueFilter)("overdue")}
+                >
+                  Overdue{chipBadge(cc.dueOverdue)}
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.fChipBtn} ${dueFilter === "today" ? styles.fChipBtnOn : ""}`}
+                  onClick={() => toggleChip(setDueFilter)("today")}
+                >
+                  Today{chipBadge(cc.dueToday)}
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.fChipBtn} ${dueFilter === "week" ? styles.fChipBtnOn : ""}`}
+                  onClick={() => toggleChip(setDueFilter)("week")}
+                >
+                  This week{chipBadge(cc.dueWeek)}
+                </button>
+
+                <span className={styles.chipSep}>Pax:</span>
+                {[
+                  { value: "1-10", label: "1–10", count: cc.pax1_10 },
+                  { value: "11-20", label: "11–20", count: cc.pax11_20 },
+                  { value: "21-", label: "21+", count: cc.pax21plus },
+                ].map((p) => (
+                  <button
+                    key={p.value}
+                    type="button"
+                    className={`${styles.fChipBtn} ${paxRange === p.value ? styles.fChipBtnOn : ""}`}
+                    onClick={() => toggleChip(setPaxRange)(p.value)}
+                  >
+                    {p.label}{chipBadge(p.count)}
+                  </button>
+                ))}
+
+                <div className={`${styles.chipSelectWrap} ${yacht ? styles.chipSelectOn : ""}`}>
+                  <select
+                    aria-label="Filter by yacht"
+                    className={styles.chipSelect}
+                    value={yacht}
+                    onChange={(e) => resetPage(setYacht)(e.target.value)}
+                  >
+                    <option value="">{yacht ? "All yachts" : "Yacht"}</option>
+                    {visibleYachts.map((y) => (
+                      <option key={y._id} value={y._id}>{y.name}</option>
+                    ))}
+                  </select>
+                  <ChevronDown size={13} className={styles.chipSelectChev} />
+                </div>
+
+                <div className={`${styles.chipSelectWrap} ${source ? styles.chipSelectOn : ""}`}>
+                  <select
+                    aria-label="Filter by source"
+                    className={styles.chipSelect}
+                    value={source}
+                    onChange={(e) => resetPage(setSource)(e.target.value)}
+                  >
+                    <option value="">{source ? "All sources" : "Source"}</option>
+                    {SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                  <ChevronDown size={13} className={styles.chipSelectChev} />
+                </div>
+
+                {multiCompany && (
+                  <div className={`${styles.chipSelectWrap} ${company ? styles.chipSelectOn : ""}`}>
+                    <select
+                      aria-label="Filter by company"
+                      className={styles.chipSelect}
+                      value={company}
+                      onChange={(e) => resetPage(setCompany)(e.target.value)}
+                    >
+                      <option value="">{company ? "All companies" : "Company"}</option>
+                      {meta.companies.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+                    </select>
+                    <ChevronDown size={13} className={styles.chipSelectChev} />
+                  </div>
+                )}
               </div>
-              <div>
-                <div className={styles.label}>Due date</div>
-                <select className={styles.select} value={dueFilter} onChange={(e) => resetPage(setDueFilter)(e.target.value)}>
-                  <option value="">Any</option>
-                  <option value="overdue">Overdue</option>
-                  <option value="today">Today</option>
-                  <option value="tomorrow">Tomorrow</option>
-                  <option value="week">Next 7 days</option>
-                  <option value="none">No follow-up set</option>
-                </select>
-              </div>
-              <div>
-                <div className={styles.label}>Guests (pax)</div>
-                <select className={styles.select} value={paxRange} onChange={(e) => resetPage(setPaxRange)(e.target.value)}>
-                  <option value="">Any</option>
-                  <option value="1-10">1 – 10</option>
-                  <option value="11-20">11 – 20</option>
-                  <option value="21-40">21 – 40</option>
-                  <option value="41-">41 +</option>
-                </select>
-              </div>
-              <div>
-                <div className={styles.label}>Sort by</div>
-                <select className={styles.select} value={sort} onChange={(e) => resetPage(setSort)(e.target.value)}>
-                  <option value="smart">Earliest ride first (default)</option>
-                  <option value="event">Nearest booking date</option>
-                  <option value="due">Due date (soonest)</option>
-                  <option value="pax">Guests (most first)</option>
-                  <option value="newest">Newest first</option>
-                  <option value="oldest">Oldest first</option>
-                </select>
-              </div>
-              <div style={{ alignSelf: "flex-end" }}>
-                <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={clearAll}>Clear all filters</button>
-              </div>
+            </div>
+          </div>
+
+          {(activeTags.length > 0 || view) && (
+            <div className={styles.activeSummary}>
+              <span className={styles.activeSummaryCount}>
+                Showing <strong>{data.total}</strong> lead{data.total === 1 ? "" : "s"}
+              </span>
+              {activeTags.map((t) => (
+                <button key={t.key} type="button" className={styles.activeTag} onClick={t.clear}>
+                  <span>{t.label}</span>
+                  <X size={12} />
+                </button>
+              ))}
+              <button type="button" className={styles.clearLinkBtn} onClick={clearAll}>
+                Clear
+              </button>
             </div>
           )}
 

@@ -278,36 +278,271 @@
 .filterRow > * { flex: 1 1 140px; }
 .search { flex: 2 1 220px !important; }
 
-.searchRow { display: flex; align-items: stretch; gap: 8px; margin-bottom: 12px; }
+.searchRow { display: flex; align-items: stretch; gap: 7px; margin-bottom: 9px; position: relative; }
 .searchWrap { position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
 .searchIcon { position: absolute; left: 13px; color: #64748b; pointer-events: none; }
 .searchInput {
   width: 100%;
   padding-left: 38px !important;
+  padding-right: 32px !important;
   border-radius: 12px !important;
-  border: 1.5px solid #e2e8f0 !important;
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+  border: 1.5px solid #dbe5f3 !important;
+  box-shadow: 0 2px 6px rgba(15, 39, 78, 0.04);
 }
-.filterBtn {
-  flex: 0 0 auto;
+.searchClear {
+  position: absolute;
+  right: 9px;
+  border: 0;
+  background: #e2e8f0;
+  color: #475569;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+.searchClear:hover { background: #cbd5e1; color: #062447; }
+
+.sortWrap { position: relative; flex: 0 0 auto; display: flex; }
+.iconSqBtn {
+  position: relative;
+  width: 40px;
+  padding: 0;
   border-radius: 12px;
-  border: 1.5px solid #e2e8f0;
-  padding: 0 14px;
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+  border: 1.5px solid #dbe5f3;
+  box-shadow: 0 2px 6px rgba(15, 39, 78, 0.04);
 }
-.filterBtnOn { border-color: var(--brand); color: var(--brand); background: #f0f7ff; }
-.filterIc { display: inline-flex; position: relative; }
-.filterTxShort { display: none; }
-.filterChev { transition: transform 0.2s; color: #64748b; }
-.filterChevOpen { transform: rotate(180deg); }
-.filterDot { position: absolute; top: -3px; right: -4px; width: 8px; height: 8px; border-radius: 50%; background: #f59e0b; border: 2px solid #fff; }
-@media (max-width: 600px) {
-  .searchRow { margin-bottom: 8px; gap: 6px; }
+.iconSqBtnOn {
+  border-color: #1d5fd6;
+  color: #1d5fd6;
+  background: #eff6ff;
+}
+.filterDot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: #f59e0b; border: 1.5px solid #fff; }
+
+.popMenu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 185px;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+  padding: 5px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.popMenuTitle {
+  font-size: 0.65rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #64748b;
+  padding: 5px 10px 3px;
+}
+.popMenuItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #09223d;
+  cursor: pointer;
+  font-family: inherit;
+}
+.popMenuItem:hover { background: #f1f5f9; }
+.popMenuItemOn { background: #eff6ff; color: #1d5fd6; font-weight: 700; }
+
+/* ── One-tap chip strip ── */
+.chipSection {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+.chipRowWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.chipGroupLbl {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #475569;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.chipScroll {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1;
+}
+.moreChipWrap { position: relative; display: inline-flex; flex-shrink: 0; }
+.moreChipWrap .popMenu { left: 0; right: auto; min-width: 145px; }
+
+.fChipBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1.5px solid #dbe5f3;
+  background: #fff;
+  color: #1e293b;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 1px 3px rgba(15, 39, 78, 0.04);
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+.fChipBtn:hover { border-color: #93b4e2; background: #f8fbff; }
+.fChipBtnOn, .fChipBtnOn:hover {
+  background: #1d5fd6;
+  border-color: #1d5fd6;
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(29, 95, 214, 0.25);
+}
+.fChipBtnDanger {
+  background: #fff5f5;
+  border-color: #fecaca;
+  color: #dc2626;
+}
+.fChipBtnDanger:hover { background: #fee2e2; border-color: #fca5a5; }
+.fChipBtnDangerOn, .fChipBtnDangerOn:hover {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.25);
+}
+.chipSep {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #475569;
+  margin-left: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.chipSelectWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1.5px solid #dbe5f3;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 39, 78, 0.04);
+}
+.chipSelectWrap.chipSelectOn {
+  background: #1d5fd6;
+  border-color: #1d5fd6;
+}
+.chipSelect {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  background: transparent;
+  color: #1e293b;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-family: inherit;
+  padding: 5px 24px 5px 11px;
+  cursor: pointer;
+  outline: none;
+  max-width: 150px;
+  text-overflow: ellipsis;
+}
+.chipSelectOn .chipSelect { color: #fff; }
+.chipSelectOn .chipSelect option { color: #09223d; background: #fff; }
+.chipSelectChev {
+  position: absolute;
+  right: 8px;
+  pointer-events: none;
+  color: #64748b;
+}
+.chipSelectOn .chipSelectChev { color: #fff; }
+
+/* Active filter summary bar */
+.activeSummary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 0.76rem;
+  color: #475569;
+}
+.activeSummaryCount strong { color: #062447; }
+.activeTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+.activeTag:hover { background: #dbeafe; }
+.clearLinkBtn {
+  border: 0;
+  background: none;
+  color: #dc2626;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 6px;
+  font-family: inherit;
+  text-decoration: underline;
+}
+
+@media (max-width: 680px) {
+  .searchRow { margin-bottom: 7px; gap: 5px; }
   .searchIcon { left: 10px; width: 14px; height: 14px; }
-  .searchInput { padding: 8px 10px 8px 30px !important; font-size: 0.78rem !important; }
-  .filterBtn { padding: 0 10px; font-size: 0.75rem; gap: 5px; }
-  .filterTx { display: none; }
-  .filterTxShort { display: inline; font-weight: 700; }
+  .searchInput { padding: 7.5px 28px 7.5px 30px !important; font-size: 0.76rem !important; }
+  .iconSqBtn { width: 36px; border-radius: 10px; }
+  .chipSection { gap: 5px; margin-bottom: 8px; }
+  .chipGroupLbl { font-size: 0.66rem; }
+  .chipScroll {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    padding: 1px 0;
+    gap: 5px;
+  }
+  .chipScroll::-webkit-scrollbar { display: none; }
+  .moreChipWrap { position: static; }
+  .moreChipWrap .popMenu { left: auto; right: 0; top: calc(100% + 4px); }
+  .fChipBtn { padding: 4.5px 9px; font-size: 0.68rem; }
+  .chipSep { font-size: 0.66rem; margin-left: 3px; }
+  .chipSelect { font-size: 0.68rem; padding: 4.5px 22px 4.5px 9px; max-width: 125px; }
+  .activeSummary { font-size: 0.68rem; gap: 5px; margin-bottom: 8px; }
+  .activeTag { font-size: 0.65rem; padding: 2px 7px; }
 }
 
 .input, .select, .textarea {

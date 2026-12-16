@@ -312,18 +312,53 @@ export const listLeads = async (req, res) => {
     const raw = qStr(q.q).trim().slice(0, 60);
     const digits = raw.replace(/\D/g, "");
     const rx = { $regex: escapeRegex(raw), $options: "i" };
-    const or = [{ customerName: rx }, { requirements: rx }]; // name + notes
-    if (digits.length >= 3) or.push({ phone: { $regex: escapeRegex(digits) } });
-    const yachtIds = await YachtModel.find({ company: { $in: userCompanyIds(req) }, name: rx }).select("_id").limit(50).lean();
-    if (yachtIds.length) or.push({ yachtPreference: { $in: yachtIds.map((y) => y._id) } }); // yacht name
+    const or = [
+      { customerName: rx },
+      { yachtPreferenceName: rx },
+      { requirements: rx },
+      { "activities.text": rx },
+      { "quotations.note": rx },
+      { "lostReason.note": rx },
+      { packageInterest: rx },
+    ];
+    if (digits.length >= 3) {
+      const digitRx = { $regex: escapeRegex(digits) };
+      or.push({ phone: digitRx }, { altPhone: digitRx });
+    }
+    const [yachtIds, empIds] = await Promise.all([
+      YachtModel.find({ company: { $in: userCompanyIds(req) }, name: rx }).select("_id").limit(50).lean(),
+      EmployeeModel.find({ company: { $in: userCompanyIds(req) }, name: rx }).select("_id").limit(50).lean(),
+    ]);
+    if (yachtIds.length) or.push({ yachtPreference: { $in: yachtIds.map((y) => y._id) } });
+    if (empIds.length) {
+      const ids = empIds.map((e) => e._id);
+      or.push({ assignedTo: { $in: ids } }, { assignedTo: null, createdBy: { $in: ids } });
+    }
     filter.$or = or;
   }
 
-  // ── filters: yacht · booking in X days · pax range · due date ──
+  // ── filters: yacht · booking in X days / range / weekend · pax range · due date ──
+  const todayYmd = todayIST();
+  const istNow = new Date(Date.now() + 5.5 * 3600 * 1000);
+  const dow = istNow.getUTCDay(); // 0=Sun .. 6=Sat in IST
+  const weekendDates =
+    dow === 0 ? [todayYmd]
+    : dow === 6 ? [todayYmd, addDaysYmd(todayYmd, 1)]
+    : [addDaysYmd(todayYmd, 6 - dow), addDaysYmd(todayYmd, 7 - dow)];
+  const tomorrowYmd = addDaysYmd(todayYmd, 1);
+  const plus3Ymd = addDaysYmd(todayYmd, 3);
+  const plus7Ymd = addDaysYmd(todayYmd, 7);
+
   if (mongoose.isValidObjectId(qStr(q.yacht))) filter.yachtPreference = toOid(qStr(q.yacht));
-  if (/^\d{1,2}$/.test(qStr(q.bookingIn))) {
-    const d = new Date(Date.now() + 5.5 * 3600 * 1000 + Number(q.bookingIn) * 86400000);
-    filter.preferredDate = d.toISOString().slice(0, 10); // exactly that many days from today
+  const bi = qStr(q.bookingIn);
+  if (/^\d{1,2}$/.test(bi)) {
+    filter.preferredDate = addDaysYmd(todayYmd, Number(bi));
+  } else if (bi === "within3") {
+    filter.preferredDate = { $gte: todayYmd, $lte: plus3Ymd };
+  } else if (bi === "within7") {
+    filter.preferredDate = { $gte: todayYmd, $lte: plus7Ymd };
+  } else if (bi === "weekend") {
+    filter.preferredDate = { $in: weekendDates };
   }
   if (/^\d{1,4}$/.test(qStr(q.paxMin)) || /^\d{1,4}$/.test(qStr(q.paxMax))) {
     filter.pax = {};
@@ -387,7 +422,6 @@ export const listLeads = async (req, res) => {
   const byFollowUp = q.followUpDue === "true" || q.overdue === "true" || q.followUps === "true";
   const sortMode = byFollowUp ? null : !q.sort ? "smart" : ["event", "due", "pax"].includes(q.sort) ? q.sort : null;
   const smart = !!sortMode;
-  const todayYmd = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
   const pageQuery = smart
     ? LeadModel.aggregate([
         { $match: filter },
@@ -423,23 +457,59 @@ export const listLeads = async (req, res) => {
       ])
     : LeadModel.find(filter).select("-activities").sort(sort).skip((page - 1) * limit).limit(limit);
 
-  const [leads, total, statusRows, dueCount, overdueCount, convertedToday, followUpCount] = await Promise.all([
+  const t0 = startOfTodayIST();
+  const t8 = new Date(t0.getTime() + 8 * 86400000);
+
+  const [leads, total, statusRows, dueCount, overdueCount, convertedToday, followUpCount, facetRows] = await Promise.all([
     pageQuery,
     LeadModel.countDocuments(filter),
     LeadModel.aggregate([{ $match: base }, { $group: { _id: "$status", n: { $sum: 1 } } }]),
     LeadModel.countDocuments({
       ...base,
       status: { $in: OPEN_STATUSES },
-      nextFollowUpAt: { $gte: startOfTodayIST(), $lte: endToday },
+      nextFollowUpAt: { $gte: t0, $lte: endToday },
     }),
     LeadModel.countDocuments({
       ...base,
       status: { $in: OPEN_STATUSES },
-      nextFollowUpAt: { $ne: null, $lt: startOfTodayIST() },
+      nextFollowUpAt: { $ne: null, $lt: t0 },
     }),
-    LeadModel.countDocuments(ownScope(req, { status: "converted", convertedAt: { $gte: startOfTodayIST() } })),
-    LeadModel.countDocuments({ ...base, status: { $in: OPEN_STATUSES }, nextFollowUpAt: { $gte: startOfTodayIST() } }),
+    LeadModel.countDocuments(ownScope(req, { status: "converted", convertedAt: { $gte: t0 } })),
+    LeadModel.countDocuments({ ...base, status: { $in: OPEN_STATUSES }, nextFollowUpAt: { $gte: t0 } }),
+    LeadModel.aggregate([
+      { $match: base },
+      {
+        $facet: {
+          rideToday: [{ $match: { preferredDate: todayYmd } }, { $count: "n" }],
+          rideTomorrow: [{ $match: { preferredDate: tomorrowYmd } }, { $count: "n" }],
+          ride3d: [{ $match: { preferredDate: { $gte: todayYmd, $lte: plus3Ymd } } }, { $count: "n" }],
+          rideWeekend: [{ $match: { preferredDate: { $in: weekendDates } } }, { $count: "n" }],
+          dueWeek: [
+            { $match: { status: { $in: OPEN_STATUSES }, nextFollowUpAt: { $gte: t0, $lt: t8 } } },
+            { $count: "n" },
+          ],
+          pax1_10: [{ $match: { pax: { $gte: 1, $lte: 10 } } }, { $count: "n" }],
+          pax11_20: [{ $match: { pax: { $gte: 11, $lte: 20 } } }, { $count: "n" }],
+          pax21plus: [{ $match: { pax: { $gte: 21 } } }, { $count: "n" }],
+        },
+      },
+    ]),
   ]);
+
+  const f0 = facetRows[0] || {};
+  const cnt = (k) => f0[k]?.[0]?.n || 0;
+  const chipCounts = {
+    rideToday: cnt("rideToday"),
+    rideTomorrow: cnt("rideTomorrow"),
+    ride3d: cnt("ride3d"),
+    rideWeekend: cnt("rideWeekend"),
+    dueOverdue: overdueCount,
+    dueToday: dueCount,
+    dueWeek: cnt("dueWeek"),
+    pax1_10: cnt("pax1_10"),
+    pax11_20: cnt("pax11_20"),
+    pax21plus: cnt("pax21plus"),
+  };
 
   const counts = { all: 0 };
   ALL_STATUSES.forEach((s) => (counts[s] = 0));
@@ -459,6 +529,7 @@ export const listLeads = async (req, res) => {
     overdueCount,
     convertedToday,
     followUpCount,
+    chipCounts,
   });
 };
 
