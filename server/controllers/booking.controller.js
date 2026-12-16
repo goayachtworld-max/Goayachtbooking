@@ -258,17 +258,24 @@ export const updateBooking = async (req, res, next) => {
   }
 };
 
-// Staff (onsite) see today's and past bookings plus the ones they created themselves - never other people's future bookings.
-const startOfTomorrow = () => {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  d.setDate(d.getDate() + 1);
-  return d;
+// Staff (onsite) see: today's/past (and completed) bookings, New Today (created today IST),
+// all pending & cancelled bookings, and any booking they created themselves — never other people's old future confirmed bookings.
+const IST_OFFSET_MS = 5.5 * 3600 * 1000;
+const getIstVisibilityBounds = () => {
+  const todayStr = new Date(Date.now() + IST_OFFSET_MS).toISOString().slice(0, 10);
+  const startOfTodayIST = new Date(`${todayStr}T00:00:00+05:30`);
+  const startOfTodayBookingUTC = new Date(`${todayStr}T00:00:00.000Z`);
+  const startOfTomorrowBookingUTC = new Date(startOfTodayBookingUTC.getTime() + 86400000);
+  return { startOfTodayIST, startOfTomorrowBookingUTC };
 };
-const staffCanSee = (user, booking) =>
-  user.type !== "onsite" ||
-  String(booking.employeeId?._id || booking.employeeId) === String(user.id) ||
-  new Date(booking.date) < startOfTomorrow();
+const staffCanSee = (user, booking) => {
+  if (user.type !== "onsite") return true;
+  if (String(booking.employeeId?._id || booking.employeeId) === String(user.id)) return true;
+  if (booking.status === "pending" || booking.status === "cancelled") return true;
+  const { startOfTodayIST, startOfTomorrowBookingUTC } = getIstVisibilityBounds();
+  if (booking.createdAt && new Date(booking.createdAt) >= startOfTodayIST) return true;
+  return Boolean(booking.date && new Date(booking.date) < startOfTomorrowBookingUTC);
+};
 
 export const getBookings = async (req, res) => {
   try {
@@ -304,7 +311,17 @@ export const getBookings = async (req, res) => {
       filter.employeeId = loggedInEmployeeId;
     }
     if (type === "onsite") {
-      filter.$and = [{ $or: [{ date: { $lt: startOfTomorrow() } }, { employeeId: loggedInEmployeeId }] }];
+      const { startOfTodayIST, startOfTomorrowBookingUTC } = getIstVisibilityBounds();
+      filter.$and = [
+        {
+          $or: [
+            { date: { $lt: startOfTomorrowBookingUTC } },
+            { createdAt: { $gte: startOfTodayIST } },
+            { status: { $in: ["pending", "cancelled"] } },
+            { employeeId: loggedInEmployeeId },
+          ],
+        },
+      ];
     }
 
     const bookings = await BookingModel.find(filter)
@@ -365,7 +382,7 @@ export const getBookingById = async (req, res) => {
       });
     }
     if (!staffCanSee(req.user, booking)) {
-      return res.status(403).json({ error: "Staff can only view today's and past bookings, or ones they created" });
+      return res.status(403).json({ error: "You are not allowed to view this future booking" });
     }
 
     res.json(booking);

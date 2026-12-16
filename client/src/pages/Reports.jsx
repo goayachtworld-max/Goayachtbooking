@@ -8,6 +8,7 @@ import { FiSliders } from "react-icons/fi";
 import "./Bookings.css";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import { formatBookingDate } from "../utils/formatDate";
 
 /* ── helpers ── */
 const toISTDateStr = (utcStr) => {
@@ -35,12 +36,7 @@ const to12h = (t) => {
   const h = parseInt(hh, 10);
   return `${h % 12 || 12}:${mm} ${h < 12 ? "AM" : "PM"}`;
 };
-const fmtDate = (d) => {
-  if (!d) return "—";
-  const dt = new Date(d);
-  if (isNaN(dt)) return d;
-  return dt.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
-};
+const fmtDate = (d) => formatBookingDate(d);
 const fmtINR = (v) => {
   const n = Number(v);
   if (!v && v !== 0) return "—";

@@ -1,4 +1,5 @@
 import { PAID_ADDONS, paidLines } from "../utils/addons";
+import { formatBookingDate } from "../utils/formatDate";
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { getBookingsAPI } from "../services/operations/bookingAPI";
@@ -506,10 +507,7 @@ function Bookings({ user }) {
   };
 
   const generateBoardingPass = (booking) => {
-    const formatDate = (dateStr) => {
-      const d = new Date(dateStr);
-      return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-    };
+    const formatDate = (dateStr) => formatBookingDate(dateStr, "");
     const formatTime = (time24) => {
       let [h, m] = time24.split(":").map(Number);
       const period = h >= 12 ? "PM" : "AM";
@@ -583,12 +581,9 @@ function Bookings({ user }) {
     const passLink = `${baseUrl}/?ticket=${ticketNumber}`;
     const companyName = booking.company?.name || "GoaYachtWorld";
     const yachtName = booking.yachtId?.name || "your yacht";
-    const tripDate = booking.date?.split("T")[0];
+    const tripDate = formatBookingDate(booking.date, "");
 
-    const formatDate = (dateStr) => {
-      const d = new Date(dateStr);
-      return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-    };
+    const formatDate = (dateStr) => formatBookingDate(dateStr, "");
     const formatTime = (time24) => {
       if (!time24) return "";
       let [h, m] = time24.split(":").map(Number);
@@ -708,7 +703,7 @@ www.goayachtworld.com`;
 
   const handleReminder = (booking) => {
     const customerName  = booking.customerId?.name || "Guest";
-    const date          = booking.date ? new Date(booking.date).toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric" }) : "—";
+    const date          = formatBookingDate(booking.date);
     const time          = `${to12HourFormat(booking.startTime)} – ${to12HourFormat(booking.endTime)}`;
     const pax           = booking.numPeople || 0;
     const balance       = booking.pendingAmount > 0 ? `₹${booking.pendingAmount}` : "NIL";
@@ -1271,7 +1266,7 @@ Goa Yacht World`;
                           </a>
                           <span style={S}>{booking.yachtId?.name || "—"}</span>
                           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                            <span style={S}>📅 {booking.date?.split("T")[0]}</span>
+                            <span style={S}>📅 {formatBookingDate(booking.date)}</span>
                             <span style={{ ...S, color: "#cbd5e1" }}>·</span>
                             <span style={S}>⏰ {to12HourFormat(booking.startTime)}–{to12HourFormat(booking.endTime)}</span>
                             {getDuration(booking.startTime, booking.endTime) && (
@@ -1291,7 +1286,7 @@ Goa Yacht World`;
                           const INCLUDED_KEYS = ["Soft Drink","Ice Cube","Water Bottles","Bluetooth Speaker","Captain","Snacks"];
                           const inclusions = lines.filter(i => INCLUDED_KEYS.some(k=>i.includes(k)));
                           const paidServices = paidLines(extraDetails);
-                          const parts = [`Ticket Number: ${booking._id.slice(-5).toUpperCase()}`,`Yacht Name: ${booking.yachtId?.name || ""}`,`Booking Name: ${booking.customerId?.name || ""}`,`Phone Number: ${booking.customerId?.contact || ""}`,`Date: ${booking.date?.split("T")[0] || ""}`,`Time: ${to12HourFormat(booking.startTime)} - ${to12HourFormat(booking.endTime)}`,`#Pax: ${booking.numPeople}`,`Balance Amount: ${booking.pendingAmount}`];
+                          const parts = [`Ticket Number: ${booking._id.slice(-5).toUpperCase()}`,`Yacht Name: ${booking.yachtId?.name || ""}`,`Booking Name: ${booking.customerId?.name || ""}`,`Phone Number: ${booking.customerId?.contact || ""}`,`Date: ${formatBookingDate(booking.date, "")}`,`Time: ${to12HourFormat(booking.startTime)} - ${to12HourFormat(booking.endTime)}`,`#Pax: ${booking.numPeople}`,`Balance Amount: ${booking.pendingAmount}`];
                           if (inclusions.length) parts.push(`\nExtra Inclusions:\n${inclusions.map(i=>`* ${i.replace(/^[-*]\s*/,"").trim()}`).join("\n")}`);
                           if (paidServices.length) parts.push(`Extra Add On's Services:\n${paidServices.map(i=>`* ${i.replace(/^[-*]\s*/,"").trim()}`).join("\n")}`);
                           navigator.clipboard.writeText(parts.join("\n"));
@@ -1428,7 +1423,7 @@ Goa Yacht World`;
                                 `Yacht Name: ${booking.yachtId?.name || ""}`,
                                 `Booking Name: ${booking.customerId?.name || ""}`,
                                 `Phone Number: ${booking.customerId?.contact || ""}`,
-                                `Date: ${booking.date?.split("T")[0] || ""}`,
+                                `Date: ${formatBookingDate(booking.date, "")}`,
                                 `Time: ${to12HourFormat(booking.startTime)} - ${to12HourFormat(booking.endTime)}`,
                                 `#Pax: ${booking.numPeople}`,
                                 `Balance Amount: ${booking.pendingAmount}`,
@@ -1447,7 +1442,7 @@ Goa Yacht World`;
                             <Copy size={12} />
                           </button>
                         </div>
-                        <div>📅 <b>Date:</b> {booking.date?.split("T")[0]}</div>
+                        <div>📅 <b>Date:</b> {formatBookingDate(booking.date)}</div>
                         <div>
                           ⏰ <b>Time:</b>{" "}
                           {to12HourFormat(booking.startTime)} – {to12HourFormat(booking.endTime)}
@@ -1714,7 +1709,7 @@ Goa Yacht World`;
               {demands.filter(d => demandStatusFilter === "" || d.status === demandStatusFilter).map((d) => {
                 const statusColor = d.status === "pending" ? "#d97706" : d.status === "confirmed" ? "#198754" : d.status === "completed" ? "#2563eb" : "#dc2626";
                 const statusBg   = d.status === "pending" ? "#fef3c7" : d.status === "confirmed" ? "#d1fae5" : d.status === "completed" ? "#dbeafe" : "#fee2e2";
-                const dateStr    = d.date ? new Date(d.date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit", timeZone: "Asia/Kolkata" }) : "—";
+                const dateStr    = formatBookingDate(d.date);
                 const fmt12 = (t) => {
                   if (!t) return "";
                   const [h, m] = t.split(":").map(Number);

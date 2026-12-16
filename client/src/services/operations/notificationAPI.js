@@ -36,3 +36,15 @@ export const markAllNotificationsReadAPI = async (token) => {
     }
   );
 };
+
+/* ---------------- CLEAR ALL NOTIFICATIONS ---------------- */
+export const clearAllNotificationsAPI = async (token) => {
+  return apiConnector(
+    "PATCH",
+    notification.CLEAR_ALL_API,
+    null,
+    {
+      Authorization: `Bearer ${token}`,
+    }
+  );
+};

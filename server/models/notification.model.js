@@ -41,10 +41,15 @@ const notificationSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: "Employee",
   }],
+  clearedBy: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Employee",
+  }],
 }, { timestamps: true });
 
 notificationSchema.index({ recipients: 1 });
 notificationSchema.index({ readBy: 1 });
+notificationSchema.index({ clearedBy: 1 });
 
 export const NotificationModel = mongoose.model(
   "Notification",

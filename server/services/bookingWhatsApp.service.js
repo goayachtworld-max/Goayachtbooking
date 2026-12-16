@@ -46,7 +46,7 @@ const isoDay = (d) => {
 export const fmtDate = (d) => {
   if (!d) return "";
   const [y, m, day] = isoDay(d).split("-");
-  return `${Number(day)} ${MONTHS[Number(m) - 1]} ${y}`;
+  return `${String(day).padStart(2, "0")}-${MONTHS[Number(m) - 1]}-${y}`;
 };
 
 export const fmtTime = (t) => {

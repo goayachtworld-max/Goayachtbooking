@@ -27,12 +27,15 @@ export default function NotificationBell() {
     useEffect(() => {
         fetchCount();
 
-        socket.on("notification:new", () => {
-            setUnreadCount((prev) => prev + 1);
-        });
+        const onNew = () => setUnreadCount((prev) => prev + 1);
+        const onUpdated = () => fetchCount();
+
+        socket.on("notification:new", onNew);
+        window.addEventListener("notifications:updated", onUpdated);
 
         return () => {
-            socket.off("notification:new");
+            socket.off("notification:new", onNew);
+            window.removeEventListener("notifications:updated", onUpdated);
         };
     }, []);
 

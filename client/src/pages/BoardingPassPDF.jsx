@@ -1,4 +1,5 @@
 import { paidLines } from "../utils/addons";
+import { formatBookingDate } from "../utils/formatDate";
 import {
   Document,
   Page,
@@ -30,12 +31,7 @@ const formatTo12Hour = (time) => {
   return `${hour}:${minute} ${ampm}`;
 };
 
-const formatDate = (d) =>
-  new Date(d).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+const formatDate = (d) => formatBookingDate(d, "");
 
 /* ===================== THEME ===================== */
 const NAVY = "#0D2137";   // deep ocean blue (warmer)

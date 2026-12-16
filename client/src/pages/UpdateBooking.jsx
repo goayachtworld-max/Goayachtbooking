@@ -1,4 +1,5 @@
 import { INCLUSIONS, PAID_NAMES, addonIcon, legacySelected } from "../utils/addons";
+import { formatBookingDate } from "../utils/formatDate";
 import React, { useEffect, useState, useRef } from "react";
 import BookingDatePicker from "../components/BookingDatePicker";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -506,8 +507,7 @@ function UpdateBooking() {
     const hour12 = hour % 12 === 0 ? 12 : hour % 12;
     return `${hour12}:${String(minute).padStart(2, "0")} ${period}`;
   };
-  const formatDate = (d) =>
-    d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+  const formatDate = (d) => formatBookingDate(d, "");
   const formatDateTime = (d) =>
     d ? new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 
@@ -701,7 +701,7 @@ function UpdateBooking() {
                       />
                     ) : (
                       <input className={styles.input}
-                        value={bookingData.date ? new Date(bookingData.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : ""}
+                        value={bookingData.date ? formatBookingDate(bookingData.date, "") : ""}
                         disabled />
                     )}
                   </div>

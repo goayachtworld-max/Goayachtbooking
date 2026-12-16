@@ -12,17 +12,12 @@ import {
 } from '../services/operations/customerAuthAPI';
 import { WA_NUMBER as WA } from '../constants';
 import { saveOtpState, loadOtpState, clearOtpState, resendSecondsLeft } from '../utils/otpState';
+import { formatBookingDate } from '../utils/formatDate';
 
 const cx = (...c) => c.filter(Boolean).join(' ');
 const fmt = n => Number(n || 0).toLocaleString('en-IN');
 
-const fmtDate = d => {
-  if (!d) return '—';
-  const s = String(d).slice(0, 10);
-  return new Date(s + 'T00:00:00').toLocaleDateString('en-IN', {
-    weekday: 'short', day: 'numeric', month: 'long', year: 'numeric',
-  });
-};
+const fmtDate = d => formatBookingDate(d);
 
 const to12h = t => {
   if (!t) return '';

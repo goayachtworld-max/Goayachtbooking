@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+    clearAllNotificationsAPI,
     getNotificationsAPI,
     markAllNotificationsReadAPI,
     markNotificationReadAPI,
@@ -179,7 +180,7 @@ function typeInfo(n) {
     if (n.type === "lead_created")
         return { color: "#0d9488", bg: "#f0fdfa", label: "New lead", icon: Icons.info };
     if (n.type === "lead_activity")
-        return { color: "#7c3aed", bg: "#f3ebff", label: "Lead update", icon: Icons.info };
+        return { color: "#2563eb", bg: "#eff6ff", label: "Lead update", icon: Icons.info };
     if (n.type === "lead_assigned")
         return { color: "#ea580c", bg: "#fff7ed", label: "Lead assigned", icon: Icons.info };
     if (n.type === "slot_locked")
@@ -194,7 +195,7 @@ export default function NotificationsPage() {
     const [notifications, setNotifications] = useState([]);
     const [loading, setLoading] = useState(true);
     const [showUnreadOnly, setShowUnreadOnly] = useState(false);
-    const [clearedIds, setClearedIds] = useState(new Set());
+    const [clearing, setClearing] = useState(false);
     const navigate = useNavigate();
 
     const user = JSON.parse(localStorage.getItem("user") || "{}");
@@ -231,6 +232,7 @@ export default function NotificationsPage() {
                         : x
                 )
             );
+            window.dispatchEvent(new Event("notifications:updated"));
         } catch (err) { console.error(err); }
     };
 
@@ -245,16 +247,23 @@ export default function NotificationsPage() {
                         : { ...n, readBy: [...(n.readBy || []), userId] }
                 )
             );
+            window.dispatchEvent(new Event("notifications:updated"));
         } catch (err) { console.error(err); }
     };
 
     const clearAll = async () => {
-        // Mark all as read silently, then hide all from view
+        if (clearing) return;
+        setClearing(true);
         try {
             const token = localStorage.getItem("authToken");
-            await markAllNotificationsReadAPI(token);
-        } catch (_) {}
-        setClearedIds(new Set(notifications.map((n) => n._id)));
+            await clearAllNotificationsAPI(token);
+            setNotifications([]);
+            window.dispatchEvent(new Event("notifications:updated"));
+        } catch (err) {
+            console.error(err);
+        } finally {
+            setClearing(false);
+        }
     };
 
     const handleClick = async (n) => {
@@ -305,7 +314,6 @@ export default function NotificationsPage() {
     });
 
     const displayedNotifications = sortedNotifications
-        .filter((n) => !clearedIds.has(n._id))
         .filter((n) => !showUnreadOnly || !n.readBy?.some((id) => id.toString() === userId));
 
     const grouped = groupByDate(displayedNotifications);
@@ -333,6 +341,7 @@ export default function NotificationsPage() {
                         <button
                             className="npage-clear-btn"
                             onClick={clearAll}
+                            disabled={clearing}
                             title="Clear all notifications"
                         >
                             <svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" width="12" height="12">
@@ -407,8 +416,11 @@ export default function NotificationsPage() {
                                             </div>
 
                                             {(() => {
-                                                const details = parseMessageDetails(n.message);
-                                                if (!details) return null;
+                                                const isLead = n.type?.startsWith("lead_");
+                                                const details = isLead ? null : parseMessageDetails(n.message);
+                                                if (!details) {
+                                                    return n.message ? <p className="npage-item-msg">{n.message}</p> : null;
+                                                }
                                                 const agentName = details.agent || n.empName || n.lockedBy || null;
                                                 return (
                                                     <div className="npage-detail-card" style={{ borderColor: info.color + "40" }}>

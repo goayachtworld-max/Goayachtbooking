@@ -33,10 +33,40 @@ import {
    A lead's assignee is assignedTo, or its creator when assignedTo is empty.
    ────────────────────────────────────────────────────────────── */
 
-/* ───────────── notifications (kept deliberately small) ─────────────
-   1. staff creates / acts on a lead  -> the admins of that company
-   2. admin assigns a lead to staff   -> that staff member
-   Nothing else is notified: no follow-up reminders, nothing for admin/backdesk actions. */
+/* ───────────── notifications ─────────────
+   1. staff (onsite) creates / updates / changes status / adds note on a lead -> company admins
+   2. lead assigned to staff -> that staff member
+   3. another user acts on a lead assigned to staff -> that staff member
+   Never notifies the actor themselves. */
+const STATUS_LABELS = {
+  new: "New",
+  contacted: "Contacted",
+  follow_up: "Follow-up",
+  quotation_sent: "Quotation Sent",
+  converted: "Converted",
+  lost: "Not Interested",
+  completed: "Completed",
+};
+
+const clipText = (s, max = 90) => {
+  const clean = String(s || "").replace(/\s+/g, " ").trim();
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+};
+
+const leadDisplay = (lead) => {
+  const name = lead.customerName?.trim();
+  const phone = lead.phone?.trim();
+  if (name && phone) return `${name} (${phone})`;
+  return name || phone || "a lead";
+};
+
+const prettyDate = (value) => {
+  if (!value) return "";
+  const d = value instanceof Date ? value : new Date(`${value}T00:00:00+05:30`);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" });
+};
+
 const sendLeadNotification = async ({ company, recipients, title, message, type, leadId, actorId }) => {
   try {
     const ids = [...new Set(recipients.map(String))].filter((id) => id !== String(actorId));
@@ -53,19 +83,43 @@ const sendLeadNotification = async ({ company, recipients, title, message, type,
   }
 };
 
-/** Tell the company's admins what a STAFF member just did. Does nothing for anyone else. */
-const notifyAdmins = (req, lead, action, type = "lead_activity") => {
-  if (req.user.type !== "onsite") return;
+/** Notify company admins (when staff acts) and/or assigned staff (when another user acts). */
+const notifyLeadChange = (
+  req,
+  lead,
+  { title, message, type = "lead_activity", notifyAdmins: allowAdmins = true, notifyAssignee: allowAssignee = true }
+) => {
+  const isStaffActor = req.user.type === "onsite";
+  const assigneeId = lead.assignedTo || lead.createdBy;
+  const checkAdmins = allowAdmins && isStaffActor;
+  const checkAssignee = allowAssignee && assigneeId && String(assigneeId) !== String(req.user.id);
+
+  if (!checkAdmins && !checkAssignee) return;
+
   (async () => {
-    const [admins, actor] = await Promise.all([
-      EmployeeModel.find({ type: "admin", company: lead.company, status: { $ne: "inactive" } }).distinct("_id"),
+    const [admins, assignee, actor] = await Promise.all([
+      checkAdmins
+        ? EmployeeModel.find({ type: "admin", company: lead.company, status: { $ne: "inactive" } }).distinct("_id")
+        : [],
+      checkAssignee
+        ? EmployeeModel.findById(assigneeId).select("type status").lean()
+        : null,
       EmployeeModel.findById(req.user.id).select("name").lean(),
     ]);
+
+    const actorName = actor?.name || (isStaffActor ? "Staff" : "Admin");
+    const resolvedMsg = typeof message === "function" ? message(actorName) : message;
+
+    const recipients = [...admins];
+    if (assignee && assignee.type === "onsite" && assignee.status !== "inactive") {
+      recipients.push(assignee._id);
+    }
+
     await sendLeadNotification({
       company: lead.company,
-      recipients: admins,
-      title: type === "lead_created" ? "New lead" : "Lead update",
-      message: `${actor?.name || "Staff"} ${action}: ${lead.customerName || lead.phone || "a lead"}`,
+      recipients,
+      title,
+      message: resolvedMsg,
       type,
       leadId: lead._id,
       actorId: req.user.id,
@@ -243,7 +297,14 @@ export const createLead = async (req, res) => {
   await lead.save();
 
   console.log(`[leads] created ${lead._id} by ${req.user.id}`);
-  notifyAdmins(req, lead, "added a new lead", "lead_created");
+  notifyLeadChange(req, lead, {
+    title: "New lead created",
+    type: "lead_created",
+    message: (actorName) =>
+      `${actorName} created lead for ${leadDisplay(lead)}` +
+      (lead.preferredDate ? ` · Date: ${prettyDate(lead.preferredDate)}` : "") +
+      (lead.yachtPreferenceName ? ` · ${lead.yachtPreferenceName}` : ""),
+  });
   res.status(201).json({ success: true, lead: decorate(lead) });
 };
 
@@ -565,6 +626,29 @@ export const updateLead = async (req, res) => {
   const b = req.body;
   const has = (k) => Object.prototype.hasOwnProperty.call(b, k) && b[k] !== undefined;
   const beforeDate = lead.preferredDate;
+  const before = {
+    customerName: lead.customerName || "",
+    phone: lead.phone || "",
+    altPhone: lead.altPhone || "",
+    email: lead.email || "",
+    pax: Number(lead.adults || 0) + Number(lead.kids || 0),
+    occasion: lead.occasion || "",
+    occasionOther: lead.occasionOther || "",
+    packageInterest: lead.packageInterest || "",
+    requirements: lead.requirements || "",
+    preferredDate: lead.preferredDate || "",
+    bookingTime: lead.bookingTime || "",
+    bookingEndTime: lead.bookingEndTime || "",
+    flexible: Boolean(lead.flexible),
+    flexibleDays: Number(lead.flexibleDays || 0),
+    timePreference: lead.timePreference || "",
+    durationHours: lead.durationHours ?? null,
+    budgetMin: lead.budgetMin ?? null,
+    budgetMax: lead.budgetMax ?? null,
+    source: lead.source || "",
+    yachtPreference: lead.yachtPreference ? String(lead.yachtPreference) : "",
+    nextFollowUpYmd: lead.nextFollowUpAt ? istDateText(lead.nextFollowUpAt) : "",
+  };
 
   TEXT_KEYS.forEach((k) => has(k) && lead.set(k, b[k]));
   if (has("phone")) lead.phone = b.phone;
@@ -626,7 +710,84 @@ export const updateLead = async (req, res) => {
   }
 
   await lead.save();
-  notifyAdmins(req, lead, "edited a lead");
+
+  const afterFollowUpYmd = lead.nextFollowUpAt ? istDateText(lead.nextFollowUpAt) : "";
+  const afterPax = Number(lead.adults || 0) + Number(lead.kids || 0);
+  const afterYacht = lead.yachtPreference ? String(lead.yachtPreference) : "";
+
+  const criticalChanges = [];
+  if ((lead.customerName || "") !== before.customerName) {
+    criticalChanges.push(`name: ${lead.customerName || "cleared"}`);
+  }
+  if ((lead.phone || "") !== before.phone) {
+    criticalChanges.push(`phone: ${lead.phone}`);
+  }
+  if ((lead.preferredDate || "") !== before.preferredDate) {
+    criticalChanges.push(
+      lead.preferredDate ? `booking date: ${prettyDate(lead.preferredDate)}` : "booking date cleared"
+    );
+  }
+  if (
+    (lead.bookingTime || "") !== before.bookingTime ||
+    (lead.bookingEndTime || "") !== before.bookingEndTime ||
+    (lead.durationHours ?? null) !== before.durationHours ||
+    Boolean(lead.flexible) !== before.flexible ||
+    Number(lead.flexibleDays || 0) !== before.flexibleDays
+  ) {
+    const slotTxt = lead.bookingTime
+      ? `${lead.bookingTime}${lead.bookingEndTime ? `–${lead.bookingEndTime}` : ""}`
+      : lead.durationHours
+        ? `${lead.durationHours}h`
+        : "timing/flexibility";
+    criticalChanges.push(`slot: ${slotTxt}`);
+  }
+  if (afterYacht !== before.yachtPreference) {
+    criticalChanges.push(`yacht: ${lead.yachtPreferenceName || "Any yacht"}`);
+  }
+  if (afterPax !== before.pax) {
+    criticalChanges.push(`guests: ${afterPax}`);
+  }
+  if ((lead.budgetMin ?? null) !== before.budgetMin || (lead.budgetMax ?? null) !== before.budgetMax) {
+    const bMin = lead.budgetMin != null ? money(lead.budgetMin) : "";
+    const bMax = lead.budgetMax != null ? money(lead.budgetMax) : "";
+    const bTxt = bMin && bMax ? `${bMin}–${bMax}` : bMin ? `from ${bMin}` : bMax ? `up to ${bMax}` : "cleared";
+    criticalChanges.push(`budget: ${bTxt}`);
+  }
+  const followUpChanged = afterFollowUpYmd !== before.nextFollowUpYmd;
+  if (followUpChanged) {
+    criticalChanges.push(
+      afterFollowUpYmd ? `follow-up: ${prettyDate(afterFollowUpYmd)}` : "follow-up cleared"
+    );
+  }
+  if ((lead.requirements || "") !== before.requirements || (lead.packageInterest || "") !== before.packageInterest) {
+    criticalChanges.push("requirements updated");
+  }
+
+  const otherChanges = [];
+  if ((lead.altPhone || "") !== before.altPhone) otherChanges.push("alt phone");
+  if ((lead.email || "") !== before.email) otherChanges.push("email");
+  if ((lead.occasion || "") !== before.occasion || (lead.occasionOther || "") !== before.occasionOther) {
+    otherChanges.push("occasion");
+  }
+  if ((lead.timePreference || "") !== before.timePreference) otherChanges.push("time preference");
+  if ((lead.source || "") !== before.source) otherChanges.push("source");
+
+  const allChanges = [...criticalChanges, ...otherChanges];
+  if (allChanges.length > 0) {
+    const onlyFollowUpChanged = criticalChanges.length === 1 && followUpChanged && otherChanges.length === 0;
+    const changesForSummary = criticalChanges.length > 0 ? criticalChanges : allChanges;
+    const summary =
+      changesForSummary.slice(0, 3).join(", ") +
+      (changesForSummary.length > 3 ? ` (+${changesForSummary.length - 3} more)` : "");
+
+    notifyLeadChange(req, lead, {
+      title: onlyFollowUpChanged ? "Follow-up date updated" : "Lead details updated",
+      message: (actorName) => `${actorName} updated ${leadDisplay(lead)} — ${summary}`,
+      notifyAdmins: criticalChanges.length > 0,
+      notifyAssignee: allChanges.length > 0,
+    });
+  }
+
   res.json({ success: true, lead: decorate(lead) });
 };
 
@@ -687,7 +848,26 @@ export const updateLeadStatus = async (req, res) => {
   }
 
   await lead.save();
-  notifyAdmins(req, lead, `moved a lead to "${String(lead.status).replace(/_/g, " ")}"`);
+
+  const fromLabel = STATUS_LABELS[from] || from;
+  const toLabel = STATUS_LABELS[lead.status] || lead.status;
+  let statusAction = `changed status (${fromLabel} → ${toLabel})`;
+  if (status === "contacted" && from === "lost") {
+    statusAction = "reopened lead (Not Interested → Contacted)";
+  } else if (status === "follow_up") {
+    statusAction = `scheduled follow-up (${prettyDate(lead.nextFollowUpAt)})`;
+  } else if (status === "lost") {
+    const reasonLabel = LOST_LABELS[lostReason.code] || lostReason.code;
+    statusAction = `marked Not Interested (${reasonLabel}${lostReason.note ? `: ${clipText(lostReason.note, 50)}` : ""})`;
+  } else if (status === "completed") {
+    statusAction = `marked Completed${note ? ` (${clipText(note, 50)})` : ""}`;
+  }
+
+  notifyLeadChange(req, lead, {
+    title: `Lead status: ${toLabel}`,
+    message: (actorName) => `${actorName} ${statusAction} for ${leadDisplay(lead)}`,
+  });
+
   res.json({ success: true, lead: decorate(lead) });
 };
 
@@ -742,7 +922,11 @@ export const addQuotation = async (req, res) => {
   );
 
   await lead.save();
-  notifyAdmins(req, lead, "recorded a quotation");
+  notifyLeadChange(req, lead, {
+    title: `Quotation #${version} sent`,
+    message: (actorName) =>
+      `${actorName} recorded Quotation #${version} (${money(b.amount)}${yachtName ? ` · ${yachtName}` : ""}) for ${leadDisplay(lead)}`,
+  });
   res.status(201).json({ success: true, lead: decorate(lead) });
 };
 
@@ -786,7 +970,22 @@ export const addActivity = async (req, res) => {
   }
 
   await lead.save();
-  notifyAdmins(req, lead, "added a note");
+
+  const activityMeta = {
+    note: { title: "New note on lead", verb: "added a note on" },
+    call: { title: "Call logged on lead", verb: "logged a call on" },
+    whatsapp: { title: "WhatsApp follow-up", verb: "sent a WhatsApp follow-up on" },
+    followup: { title: "Follow-up logged", verb: "logged a follow-up on" },
+  }[type] || { title: "Lead activity", verb: "updated" };
+
+  const noteSnippet = text && text.trim() ? `: "${clipText(text, 80)}"` : "";
+  const fuSnippet = open && nextFollowUpAt ? ` · Next follow-up: ${prettyDate(nextFollowUpAt)}` : "";
+
+  notifyLeadChange(req, lead, {
+    title: activityMeta.title,
+    message: (actorName) => `${actorName} ${activityMeta.verb} ${leadDisplay(lead)}${noteSnippet}${fuSnippet}`,
+  });
+
   res.status(201).json({ success: true, lead: decorate(lead) });
 };
 
@@ -852,7 +1051,10 @@ export const convertLead = async (req, res) => {
   );
   if (!updated) throw httpError(409, "This lead was just updated. Please refresh and try again.");
 
-  notifyAdmins(req, updated, "converted a lead to a booking");
+  notifyLeadChange(req, updated, {
+    title: "Lead converted to booking",
+    message: (actorName) => `${actorName} converted lead ${leadDisplay(updated)} to a booking`,
+  });
   res.json({ success: true, lead: decorate(updated) });
 };
 
@@ -872,7 +1074,10 @@ export const deleteLead = async (req, res) => {
   lead.nextFollowUpAt = null;
   await lead.save();
   console.log(`[leads] deleted ${lead._id} by ${req.user.id}`);
-  notifyAdmins(req, lead, "deleted a lead");
+  notifyLeadChange(req, lead, {
+    title: "Lead deleted",
+    message: (actorName) => `${actorName} deleted lead ${leadDisplay(lead)}`,
+  });
   res.json({ success: true, message: "Lead deleted" });
 };
 
@@ -1041,15 +1246,22 @@ export const assignLead = async (req, res) => {
     await lead.save();
   }
   if (assignee.type === "onsite" && current !== String(assignee._id)) {
-    sendLeadNotification({
-      company: lead.company,
-      recipients: [assignee._id],
-      title: "New lead assigned",
-      message: `A lead was assigned to you: ${lead.customerName || lead.phone || "a lead"}`,
-      type: "lead_assigned",
-      leadId: lead._id,
-      actorId: req.user.id,
-    });
+    (async () => {
+      const actor = await EmployeeModel.findById(req.user.id).select("name").lean();
+      const actorName = actor?.name || "Admin";
+      await sendLeadNotification({
+        company: lead.company,
+        recipients: [assignee._id],
+        title: "New lead assigned",
+        message:
+          `${actorName} assigned lead ${leadDisplay(lead)}` +
+          (lead.preferredDate ? ` · Date: ${prettyDate(lead.preferredDate)}` : "") +
+          " to you",
+        type: "lead_assigned",
+        leadId: lead._id,
+        actorId: req.user.id,
+      });
+    })().catch((err) => console.error("[leads] notification failed:", err.message));
   }
   res.json({ success: true, lead: decorate(lead) });
 };

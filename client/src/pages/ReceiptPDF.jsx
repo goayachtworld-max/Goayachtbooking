@@ -1,13 +1,11 @@
 import { paidLines } from "../utils/addons";
+import { formatBookingDate } from "../utils/formatDate";
 import {
   Document, Page, Text, View, StyleSheet, Line, Svg,
 } from "@react-pdf/renderer";
 
 const fmtLong = (d) =>
   new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-
-const fmtShort = (d) =>
-  new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 const to12 = (t) => {
   if (!t) return "";
@@ -265,7 +263,7 @@ export default function ReceiptPDF({ booking }) {
   const yacht    = booking.yachtId    || {};
   const { inclusions, paid } = parseExtras(booking.extraDetails || "");
 
-  const tripDate  = fmtShort(booking.date);
+  const tripDate  = formatBookingDate(booking.date, "");
   const billDate  = fmtLong(booking.createdAt || new Date());
   const startT    = to12(booking.startTime);
   const endT      = to12(booking.endTime);

@@ -136,7 +136,8 @@ const MAX_PILLS = 3;
 
 export default function AdminDashboard({ user }) {
   const navigate = useNavigate();
-  const isStaff = user?.type === "onsite"; // staff: all stat cards, but navigation only to today
+  const isStaff = user?.type === "onsite"; // staff: all stat cards, navigation allowed on Today, New Today, Pending, Completed, Cancelled
+  const STAFF_NAV_CARDS = new Set(["Today", "New Today", "Pending", "Completed", "Cancelled"]);
   const [stats, setStats]           = useState({ today:0, upcoming7Days:0, month:0, createdToday:0, confirmed:0, pending:0, cancelled:0, completed:0 });
   const [loaded, setLoaded]         = useState(false);
   const [cardsReady, setCardsReady] = useState(false);
@@ -372,8 +373,8 @@ export default function AdminDashboard({ user }) {
             <div
               key={s.label}
               className={`${styles.statCard} ${cardsReady ? styles.statCardVisible : ""}`}
-              style={{ "--card-accent": s.accent, transitionDelay:`${i*45}ms`, ...(isStaff && s.label !== "Today" ? { cursor: "default" } : {}) }}
-              onClick={() => (loaded && (!isStaff || s.label === "Today") ? navigate(s.nav) : undefined)}
+              style={{ "--card-accent": s.accent, transitionDelay:`${i*45}ms`, ...(isStaff && !STAFF_NAV_CARDS.has(s.label) ? { cursor: "default" } : {}) }}
+              onClick={() => (loaded && (!isStaff || STAFF_NAV_CARDS.has(s.label)) ? navigate(s.nav) : undefined)}
             >
               <div className={styles.statCardLeft}>
                 {loaded ? <span className={styles.statValue}>{s.value}</span> : <span className={styles.skelNum} />}

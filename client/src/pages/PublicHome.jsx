@@ -1,4 +1,5 @@
 import { paidLines } from "../utils/addons";
+import { formatBookingDate } from "../utils/formatDate";
 import React, { useEffect, useState, useRef } from "react";
 import { getPublicYachtsAPI } from "../services/operations/yautAPI";
 import {
@@ -158,8 +159,7 @@ function TicketSearch() {
   };
 
   const parseBoardingPass = (booking) => {
-    const formatDate = (dateStr) =>
-      new Date(dateStr).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+    const formatDate = (dateStr) => formatBookingDate(dateStr, "");
     const formatTime = (time24) => {
       let [h, m] = time24.split(":").map(Number);
       const period = h >= 12 ? "PM" : "AM";

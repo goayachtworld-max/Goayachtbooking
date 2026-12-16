@@ -1,4 +1,5 @@
 import { paidLines } from "../utils/addons";
+import { formatBookingDate } from "../utils/formatDate";
 import React, { useState, useEffect, useRef } from "react";
 import { FiEye, FiEyeOff, FiLock, FiSearch } from "react-icons/fi";
 import { useNavigate } from "react-router-dom";
@@ -321,7 +322,7 @@ function Login({ onLogin }) {
     finally { setSearching(false); }
   };
 
-  const fmtDate = (ds) => new Date(ds).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const fmtDate = (ds) => formatBookingDate(ds, "");
   const fmtTime = (t) => { let [h,m]=t.split(":").map(Number); const p=h>=12?"PM":"AM"; h=h%12||12; return `${h}.${m.toString().padStart(2,"0")} ${p}`; };
 
   const generateBoardingPassText = (booking) => {

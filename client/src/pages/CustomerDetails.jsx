@@ -1,4 +1,5 @@
 import { paidLines } from "../utils/addons";
+import { formatBookingDate } from "../utils/formatDate";
 import React from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { PDFDownloadLink } from "@react-pdf/renderer";
@@ -6,11 +7,9 @@ import BoardingPassPDF from "./BoardingPassPDF";
 import ReceiptPDF from "./ReceiptPDF";
 import BookingHistory from "../components/BookingHistory";
 /* ─── Helpers ─── */
-const fmtDate = (d) =>
-  d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "—";
+const fmtDate = (d) => formatBookingDate(d);
 
-const fmtDateShort = (d) =>
-  d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—";
+const fmtDateShort = (d) => formatBookingDate(d);
 
 const to12 = (t) => {
   if (!t) return "—";

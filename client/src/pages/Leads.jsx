@@ -596,7 +596,7 @@ export default function Leads() {
               </div>
             </div>
 
-            <div className={styles.chipRowWrap}>
+            {/* <div className={styles.chipRowWrap}>
               <span className={styles.chipGroupLbl}>Pax:</span>
               <div className={styles.chipScroll}>
                 {[
@@ -657,7 +657,7 @@ export default function Leads() {
                   </div>
                 )}
               </div>
-            </div>
+            </div> */}
           </div>
 
           {(activeTags.length > 0 || view) && (
