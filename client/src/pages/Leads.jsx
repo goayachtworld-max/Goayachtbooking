@@ -129,7 +129,6 @@ export default function Leads() {
   const [yacht, setYacht] = useState(initialSaved.yacht || "");
   const [bookingIn, setBookingIn] = useState(initialSaved.bookingIn || "");   // "0" | "1" | "within3" | "weekend" | "2".."7" | "within7"
   const [paxRange, setPaxRange] = useState(initialSaved.paxRange || "");     // "1-10" | "11-20" | "21-"
-  const [dueFilter, setDueFilter] = useState(initialSaved.dueFilter || "");   // "overdue" | "today" | "week"
   const [sortOpen, setSortOpen] = useState(false);
   const [rideMoreOpen, setRideMoreOpen] = useState(false);
   const [page, setPage] = useState(1);
@@ -180,11 +179,11 @@ export default function Leads() {
         localStorage.setItem(LS_REMEMBER_KEY, "1");
         localStorage.setItem(
           LS_SAVED_KEY,
-          JSON.stringify({ view, sort, yacht, bookingIn, paxRange, dueFilter, source, company })
+          JSON.stringify({ view, sort, yacht, bookingIn, paxRange, source, company })
         );
       } catch { /* ignore storage errors */ }
     }
-  }, [rememberFilters, view, sort, yacht, bookingIn, paxRange, dueFilter, source, company]);
+  }, [rememberFilters, view, sort, yacht, bookingIn, paxRange, source, company]);
 
   const toggleRemember = () => {
     setRememberFilters((prev) => {
@@ -194,7 +193,7 @@ export default function Leads() {
           localStorage.setItem(LS_REMEMBER_KEY, "1");
           localStorage.setItem(
             LS_SAVED_KEY,
-            JSON.stringify({ view, sort, yacht, bookingIn, paxRange, dueFilter, source, company })
+            JSON.stringify({ view, sort, yacht, bookingIn, paxRange, source, company })
           );
         } else {
           localStorage.removeItem(LS_REMEMBER_KEY);
@@ -241,7 +240,6 @@ export default function Leads() {
           bookingIn: bookingIn || undefined,
           paxMin: paxRange ? paxRange.split("-")[0] || undefined : undefined,
           paxMax: paxRange ? paxRange.split("-")[1] || undefined : undefined,
-          dueFilter: dueFilter || undefined,
         },
         token
       );
@@ -253,7 +251,7 @@ export default function Leads() {
     } finally {
       if (mine === reqId.current) setLoading(false);
     }
-  }, [page, view, source, company, debouncedSearch, sort, yacht, bookingIn, paxRange, dueFilter, token]);
+  }, [page, view, source, company, debouncedSearch, sort, yacht, bookingIn, paxRange, token]);
 
   useEffect(() => { if (tab === "leads") load(); }, [load, tab]);
 
@@ -266,11 +264,21 @@ export default function Leads() {
     setter((cur) => (cur === val ? "" : val));
     setPage(1);
   };
+  const toggleRide = (val) => {
+    setBookingIn((cur) => {
+      const next = cur === val ? "" : val;
+      if (next && ["converted", "lost", "completed"].includes(view)) {
+        setView("");
+      }
+      return next;
+    });
+    setPage(1);
+  };
   const resetPage = (setter) => (v) => { setter(v); setPage(1); };
 
   const clearAll = () => {
     setView(""); setSource(""); setCompany(""); setSearch(""); setDebouncedSearch("");
-    setSort("smart"); setYacht(""); setBookingIn(""); setPaxRange(""); setDueFilter(""); setPage(1);
+    setSort("smart"); setYacht(""); setBookingIn(""); setPaxRange(""); setPage(1);
     if (params.get("due")) setParams({}, { replace: true });
   };
 
@@ -294,11 +302,6 @@ export default function Leads() {
       key: "ride",
       label: RIDE_PRIMARY.find((r) => r.value === bookingIn)?.label || moreRideActive?.label || `Ride in ${bookingIn}d`,
       clear: () => resetPage(setBookingIn)(""),
-    },
-    dueFilter && {
-      key: "due",
-      label: dueFilter === "overdue" ? "Follow-up: Overdue" : dueFilter === "today" ? "Follow-up: Today" : "Follow-up: This week",
-      clear: () => resetPage(setDueFilter)(""),
     },
     paxRange && {
       key: "pax",
@@ -545,27 +548,17 @@ export default function Leads() {
 
           {/* One-tap always-visible chip strip */}
           <div className={styles.chipSection}>
-            <div className={styles.chipRowWrap}>
-              <span className={styles.chipGroupLbl}>Rides:</span>
-              <div className={styles.chipScroll}>
-                {RIDE_PRIMARY.map((r) => (
-                  <button
-                    key={r.value}
-                    type="button"
-                    className={`${styles.fChipBtn} ${bookingIn === r.value ? styles.fChipBtnOn : ""}`}
-                    onClick={() => toggleChip(setBookingIn)(r.value)}
-                  >
-                    {r.label}{chipBadge(r.count)}
-                  </button>
-                ))}
+            <div className={styles.ridesCard}>
+              <div className={styles.ridesHead}>
+                <span className={styles.chipGroupLbl}>Rides</span>
                 <div className={styles.moreChipWrap} ref={rideMoreRef}>
                   <button
                     type="button"
-                    className={`${styles.fChipBtn} ${moreRideActive ? styles.fChipBtnOn : ""}`}
+                    className={`${styles.moreDaysBtn} ${moreRideActive ? styles.moreDaysBtnOn : ""}`}
                     aria-expanded={rideMoreOpen}
                     onClick={() => setRideMoreOpen((v) => !v)}
                   >
-                    <span>{moreRideActive ? moreRideActive.label : "+ More"}</span>
+                    <span>{moreRideActive ? moreRideActive.label : "+ More days"}</span>
                     <ChevronDown size={13} />
                   </button>
                   {rideMoreOpen && (
@@ -575,7 +568,7 @@ export default function Leads() {
                           key={d.value}
                           type="button"
                           className={`${styles.popMenuItem} ${bookingIn === d.value ? styles.popMenuItemOn : ""}`}
-                          onClick={() => { toggleChip(setBookingIn)(d.value); setRideMoreOpen(false); }}
+                          onClick={() => { toggleRide(d.value); setRideMoreOpen(false); }}
                         >
                           <span>{d.label}</span>
                           {bookingIn === d.value && <Check size={14} />}
@@ -585,34 +578,27 @@ export default function Leads() {
                   )}
                 </div>
               </div>
+
+              <div className={styles.ridesGrid}>
+                {RIDE_PRIMARY.map((r) => (
+                  <button
+                    key={r.value}
+                    type="button"
+                    className={`${styles.rideChip} ${bookingIn === r.value ? styles.rideChipOn : ""}`}
+                    onClick={() => toggleRide(r.value)}
+                  >
+                    <span className={styles.rideChipLbl}>{r.label}</span>
+                    {typeof r.count === "number" && (
+                      <span className={styles.rideChipCount}>{r.count}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className={styles.chipRowWrap}>
-              <span className={styles.chipGroupLbl}>Follow-up:</span>
+              <span className={styles.chipGroupLbl}>Pax:</span>
               <div className={styles.chipScroll}>
-                <button
-                  type="button"
-                  className={`${styles.fChipBtn} ${dueFilter === "overdue" ? styles.fChipBtnDangerOn : (cc.dueOverdue > 0 ? styles.fChipBtnDanger : "")}`}
-                  onClick={() => toggleChip(setDueFilter)("overdue")}
-                >
-                  Overdue{chipBadge(cc.dueOverdue)}
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.fChipBtn} ${dueFilter === "today" ? styles.fChipBtnOn : ""}`}
-                  onClick={() => toggleChip(setDueFilter)("today")}
-                >
-                  Today{chipBadge(cc.dueToday)}
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.fChipBtn} ${dueFilter === "week" ? styles.fChipBtnOn : ""}`}
-                  onClick={() => toggleChip(setDueFilter)("week")}
-                >
-                  This week{chipBadge(cc.dueWeek)}
-                </button>
-
-                <span className={styles.chipSep}>Pax:</span>
                 {[
                   { value: "1-10", label: "1–10", count: cc.pax1_10 },
                   { value: "11-20", label: "11–20", count: cc.pax11_20 },

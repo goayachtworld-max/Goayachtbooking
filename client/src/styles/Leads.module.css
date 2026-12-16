@@ -369,9 +369,99 @@
 .chipSection {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
   margin-bottom: 10px;
 }
+
+/* Rides card: inline strip on desktop, tidy 4-col grid + header on mobile */
+.ridesCard {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ridesHead {
+  display: contents;
+}
+.ridesHead .chipGroupLbl {
+  order: 1;
+}
+.ridesGrid {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  order: 2;
+}
+.ridesHead .moreChipWrap {
+  order: 3;
+}
+.rideChip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1.5px solid #dbe5f3;
+  background: #fff;
+  color: #1e293b;
+  font-size: 0.76rem;
+  font-weight: 700;
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(15, 39, 78, 0.04);
+  transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+.rideChip:hover { border-color: #93b4e2; background: #f8fbff; }
+.rideChipOn, .rideChipOn:hover {
+  background: #1d5fd6;
+  border-color: #1d5fd6;
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(29, 95, 214, 0.25);
+}
+.rideChipCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #e6effc;
+  color: #1e3a8a;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+.rideChipOn .rideChipCount {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+.moreDaysBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1.5px dashed #bfd2ed;
+  background: #f8fbff;
+  color: #1d4ed8;
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.moreDaysBtn:hover { border-color: #1d5fd6; background: #eff6ff; }
+.moreDaysBtnOn, .moreDaysBtnOn:hover {
+  border-style: solid;
+  background: #1d5fd6;
+  border-color: #1d5fd6;
+  color: #fff;
+}
+
 .chipRowWrap {
   position: relative;
   display: flex;
@@ -421,26 +511,6 @@
   border-color: #1d5fd6;
   color: #fff;
   box-shadow: 0 2px 8px rgba(29, 95, 214, 0.25);
-}
-.fChipBtnDanger {
-  background: #fff5f5;
-  border-color: #fecaca;
-  color: #dc2626;
-}
-.fChipBtnDanger:hover { background: #fee2e2; border-color: #fca5a5; }
-.fChipBtnDangerOn, .fChipBtnDangerOn:hover {
-  background: #dc2626;
-  border-color: #dc2626;
-  color: #fff;
-  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.25);
-}
-.chipSep {
-  font-size: 0.72rem;
-  font-weight: 800;
-  color: #475569;
-  margin-left: 4px;
-  white-space: nowrap;
-  flex-shrink: 0;
 }
 
 .chipSelectWrap {
@@ -525,22 +595,68 @@
   .searchIcon { left: 10px; width: 14px; height: 14px; }
   .searchInput { padding: 7.5px 28px 7.5px 30px !important; font-size: 0.76rem !important; }
   .iconSqBtn { width: 36px; border-radius: 10px; }
-  .chipSection { gap: 5px; margin-bottom: 8px; }
-  .chipGroupLbl { font-size: 0.66rem; }
+  .chipSection { gap: 6px; margin-bottom: 8px; }
+  .ridesCard {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    background: #fff;
+    border: 1px solid #dbe5f3;
+    border-radius: 12px;
+    padding: 7px 8px 8px;
+    box-shadow: 0 1px 4px rgba(15, 39, 78, 0.04);
+  }
+  .ridesHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ridesHead .chipGroupLbl {
+    order: 0;
+    font-size: 0.64rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #5b6b82;
+  }
+  .ridesHead .moreChipWrap { order: 0; position: relative; }
+  .moreChipWrap .popMenu { left: auto; right: 0; top: calc(100% + 4px); }
+  .moreDaysBtn { padding: 3px 9px; font-size: 0.65rem; }
+  .ridesGrid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+    order: 0;
+  }
+  .rideChip {
+    padding: 6px 3px;
+    border-radius: 9px;
+    gap: 3px;
+    font-size: 0.66rem;
+    background: #f8fbff;
+    box-shadow: none;
+    min-width: 0;
+  }
+  .rideChipLbl {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rideChipCount {
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3.5px;
+    font-size: 0.58rem;
+  }
+  .chipRowWrap { align-items: flex-start; gap: 6px; }
+  .chipGroupLbl { font-size: 0.65rem; padding-top: 5px; }
   .chipScroll {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-    padding: 1px 0;
+    flex-wrap: wrap;
     gap: 5px;
   }
-  .chipScroll::-webkit-scrollbar { display: none; }
-  .moreChipWrap { position: static; }
-  .moreChipWrap .popMenu { left: auto; right: 0; top: calc(100% + 4px); }
-  .fChipBtn { padding: 4.5px 9px; font-size: 0.68rem; }
-  .chipSep { font-size: 0.66rem; margin-left: 3px; }
-  .chipSelect { font-size: 0.68rem; padding: 4.5px 22px 4.5px 9px; max-width: 125px; }
+  .fChipBtn { padding: 4.5px 8.5px; font-size: 0.67rem; }
+  .chipSelect { font-size: 0.67rem; padding: 4.5px 22px 4.5px 8.5px; max-width: 130px; }
   .activeSummary { font-size: 0.68rem; gap: 5px; margin-bottom: 8px; }
   .activeTag { font-size: 0.65rem; padding: 2px 7px; }
 }

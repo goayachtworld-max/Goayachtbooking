@@ -351,14 +351,27 @@ export const listLeads = async (req, res) => {
 
   if (mongoose.isValidObjectId(qStr(q.yacht))) filter.yachtPreference = toOid(qStr(q.yacht));
   const bi = qStr(q.bookingIn);
+  let rideFiltered = false;
   if (/^\d{1,2}$/.test(bi)) {
     filter.preferredDate = addDaysYmd(todayYmd, Number(bi));
+    rideFiltered = true;
   } else if (bi === "within3") {
     filter.preferredDate = { $gte: todayYmd, $lte: plus3Ymd };
+    rideFiltered = true;
   } else if (bi === "within7") {
     filter.preferredDate = { $gte: todayYmd, $lte: plus7Ymd };
+    rideFiltered = true;
   } else if (bi === "weekend") {
     filter.preferredDate = { $in: weekendDates };
+    rideFiltered = true;
+  }
+  if (rideFiltered) {
+    // Ride filters neglect converted, not interested (lost), and completed leads
+    if (!filter.status) {
+      filter.status = { $in: OPEN_STATUSES };
+    } else if (Array.isArray(filter.status.$in)) {
+      filter.status.$in = filter.status.$in.filter((s) => OPEN_STATUSES.includes(s));
+    }
   }
   if (/^\d{1,4}$/.test(qStr(q.paxMin)) || /^\d{1,4}$/.test(qStr(q.paxMax))) {
     filter.pax = {};
@@ -458,7 +471,6 @@ export const listLeads = async (req, res) => {
     : LeadModel.find(filter).select("-activities").sort(sort).skip((page - 1) * limit).limit(limit);
 
   const t0 = startOfTodayIST();
-  const t8 = new Date(t0.getTime() + 8 * 86400000);
 
   const [leads, total, statusRows, dueCount, overdueCount, convertedToday, followUpCount, facetRows] = await Promise.all([
     pageQuery,
@@ -480,14 +492,10 @@ export const listLeads = async (req, res) => {
       { $match: base },
       {
         $facet: {
-          rideToday: [{ $match: { preferredDate: todayYmd } }, { $count: "n" }],
-          rideTomorrow: [{ $match: { preferredDate: tomorrowYmd } }, { $count: "n" }],
-          ride3d: [{ $match: { preferredDate: { $gte: todayYmd, $lte: plus3Ymd } } }, { $count: "n" }],
-          rideWeekend: [{ $match: { preferredDate: { $in: weekendDates } } }, { $count: "n" }],
-          dueWeek: [
-            { $match: { status: { $in: OPEN_STATUSES }, nextFollowUpAt: { $gte: t0, $lt: t8 } } },
-            { $count: "n" },
-          ],
+          rideToday: [{ $match: { status: { $in: OPEN_STATUSES }, preferredDate: todayYmd } }, { $count: "n" }],
+          rideTomorrow: [{ $match: { status: { $in: OPEN_STATUSES }, preferredDate: tomorrowYmd } }, { $count: "n" }],
+          ride3d: [{ $match: { status: { $in: OPEN_STATUSES }, preferredDate: { $gte: todayYmd, $lte: plus3Ymd } } }, { $count: "n" }],
+          rideWeekend: [{ $match: { status: { $in: OPEN_STATUSES }, preferredDate: { $in: weekendDates } } }, { $count: "n" }],
           pax1_10: [{ $match: { pax: { $gte: 1, $lte: 10 } } }, { $count: "n" }],
           pax11_20: [{ $match: { pax: { $gte: 11, $lte: 20 } } }, { $count: "n" }],
           pax21plus: [{ $match: { pax: { $gte: 21 } } }, { $count: "n" }],
@@ -503,9 +511,6 @@ export const listLeads = async (req, res) => {
     rideTomorrow: cnt("rideTomorrow"),
     ride3d: cnt("ride3d"),
     rideWeekend: cnt("rideWeekend"),
-    dueOverdue: overdueCount,
-    dueToday: dueCount,
-    dueWeek: cnt("dueWeek"),
     pax1_10: cnt("pax1_10"),
     pax11_20: cnt("pax11_20"),
     pax21plus: cnt("pax21plus"),
