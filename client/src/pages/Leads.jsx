@@ -18,7 +18,6 @@ import {
   IndianRupee,
   Check,
 } from "lucide-react";
-import BookingDatePicker from "../components/BookingDatePicker";
 import styles from "../styles/Leads.module.css";
 import { getLeadsAPI, getLeadMetaAPI } from "../services/operations/leadAPI";
 import LeadForm from "../components/leads/LeadForm";
@@ -92,12 +91,11 @@ export default function Leads() {
   const [company, setCompany] = useState("");
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [staleOnly, setStaleOnly] = useState(false);
   const [sort, setSort] = useState("smart");
-  const [createdFrom, setCreatedFrom] = useState("");
-  const [createdTo, setCreatedTo] = useState("");
-  const [eventFrom, setEventFrom] = useState("");
-  const [eventTo, setEventTo] = useState("");
+  const [yacht, setYacht] = useState("");
+  const [bookingIn, setBookingIn] = useState("");   // "" = any, "0" = today, "3" = in 3 days ...
+  const [paxRange, setPaxRange] = useState("");     // "1-10", "11-20", "21-40", "41-"
+  const [dueFilter, setDueFilter] = useState("");   // today | tomorrow | week | overdue | none
   const [showMore, setShowMore] = useState(false);
   const [page, setPage] = useState(1);
 
@@ -150,12 +148,12 @@ export default function Leads() {
           source: source || undefined,
           company: company || undefined,
           q: debouncedSearch || undefined,
-          stale: staleOnly ? "true" : undefined,
           sort: sort !== "smart" ? sort : undefined,
-          createdFrom: createdFrom || undefined,
-          createdTo: createdTo || undefined,
-          eventFrom: eventFrom || undefined,
-          eventTo: eventTo || undefined,
+          yacht: yacht || undefined,
+          bookingIn: bookingIn || undefined,
+          paxMin: paxRange ? paxRange.split("-")[0] || undefined : undefined,
+          paxMax: paxRange ? paxRange.split("-")[1] || undefined : undefined,
+          dueFilter: dueFilter || undefined,
         },
         token
       );
@@ -167,7 +165,7 @@ export default function Leads() {
     } finally {
       if (mine === reqId.current) setLoading(false);
     }
-  }, [page, view, source, company, debouncedSearch, staleOnly, sort, createdFrom, createdTo, eventFrom, eventTo, token]);
+  }, [page, view, source, company, debouncedSearch, sort, yacht, bookingIn, paxRange, dueFilter, token]);
 
   useEffect(() => { if (tab === "leads") load(); }, [load, tab]);
 
@@ -178,12 +176,11 @@ export default function Leads() {
   };
   const resetPage = (setter) => (v) => { setter(v); setPage(1); };
 
-  const anyMoreFilter = createdFrom || createdTo || eventFrom || eventTo || staleOnly || sort !== "smart";
+  const anyMoreFilter = yacht || bookingIn || paxRange || dueFilter || sort !== "smart";
 
   const clearAll = () => {
     setView(""); setSource(""); setCompany(""); setSearch(""); setDebouncedSearch("");
-    setStaleOnly(false); setSort("newest"); setCreatedFrom(""); setCreatedTo("");
-    setEventFrom(""); setEventTo(""); setPage(1);
+    setSort("smart"); setYacht(""); setBookingIn(""); setPaxRange(""); setDueFilter(""); setPage(1);
     if (params.get("due")) setParams({}, { replace: true });
   };
 
@@ -381,23 +378,53 @@ export default function Leads() {
                   </select>
                 </div>
               )}
-              <div><div className={styles.label}>Inquiry from</div><BookingDatePicker value={createdFrom} onChange={resetPage(setCreatedFrom)} placeholder="Any date" /></div>
-              <div><div className={styles.label}>Inquiry to</div><BookingDatePicker value={createdTo} minDate={createdFrom || undefined} onChange={resetPage(setCreatedTo)} placeholder="Any date" /></div>
-              <div><div className={styles.label}>Booking from</div><BookingDatePicker value={eventFrom} onChange={resetPage(setEventFrom)} placeholder="Any date" /></div>
-              <div><div className={styles.label}>Booking to</div><BookingDatePicker value={eventTo} minDate={eventFrom || undefined} onChange={resetPage(setEventTo)} placeholder="Any date" /></div>
               <div>
-                <div className={styles.label}>Sort</div>
-                <select className={styles.select} value={sort} onChange={(e) => resetPage(setSort)(e.target.value)}>
-                  <option value="smart">Earliest ride first (default)</option>
-                  <option value="newest">Newest first</option>
-                  <option value="oldest">Oldest first</option>
-                  <option value="event">Booking date (soonest)</option>
+                <div className={styles.label}>Yacht</div>
+                <select className={styles.select} value={yacht} onChange={(e) => resetPage(setYacht)(e.target.value)}>
+                  <option value="">All yachts</option>
+                  {(meta.yachts || []).filter((y) => !company || String(y.company) === String(company)).map((y) => <option key={y._id} value={y._id}>{y.name}</option>)}
                 </select>
               </div>
-              <label className={styles.check} style={{ alignSelf: "flex-end", paddingBottom: 10 }}>
-                <input type="checkbox" checked={staleOnly} onChange={(e) => resetPage(setStaleOnly)(e.target.checked)} />
-                No contact for 2+ days
-              </label>
+              <div>
+                <div className={styles.label}>Booking in</div>
+                <select className={styles.select} value={bookingIn} onChange={(e) => resetPage(setBookingIn)(e.target.value)}>
+                  <option value="">Any time</option>
+                  <option value="0">Today</option>
+                  {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>In {n} day{n > 1 ? "s" : ""}</option>)}
+                </select>
+              </div>
+              <div>
+                <div className={styles.label}>Due date</div>
+                <select className={styles.select} value={dueFilter} onChange={(e) => resetPage(setDueFilter)(e.target.value)}>
+                  <option value="">Any</option>
+                  <option value="overdue">Overdue</option>
+                  <option value="today">Today</option>
+                  <option value="tomorrow">Tomorrow</option>
+                  <option value="week">Next 7 days</option>
+                  <option value="none">No follow-up set</option>
+                </select>
+              </div>
+              <div>
+                <div className={styles.label}>Guests (pax)</div>
+                <select className={styles.select} value={paxRange} onChange={(e) => resetPage(setPaxRange)(e.target.value)}>
+                  <option value="">Any</option>
+                  <option value="1-10">1 – 10</option>
+                  <option value="11-20">11 – 20</option>
+                  <option value="21-40">21 – 40</option>
+                  <option value="41-">41 +</option>
+                </select>
+              </div>
+              <div>
+                <div className={styles.label}>Sort by</div>
+                <select className={styles.select} value={sort} onChange={(e) => resetPage(setSort)(e.target.value)}>
+                  <option value="smart">Earliest ride first (default)</option>
+                  <option value="event">Nearest booking date</option>
+                  <option value="due">Due date (soonest)</option>
+                  <option value="pax">Guests (most first)</option>
+                  <option value="newest">Newest first</option>
+                  <option value="oldest">Oldest first</option>
+                </select>
+              </div>
               <div style={{ alignSelf: "flex-end" }}>
                 <button type="button" className={`${styles.btn} ${styles.btnGhost}`} onClick={clearAll}>Clear all filters</button>
               </div>
@@ -416,14 +443,15 @@ export default function Leads() {
           <div className={styles.leadList} style={{ opacity: loading && data.leads.length ? 0.6 : 1 }}>
             {data.leads.map((l) => {
               const sm = STATUS_META[l.status] || STATUS_META.new;
-              const due = dueInfo(l);
+              const due = l.status === "converted" ? null : dueInfo(l);
               const open = OPEN_STATUSES.includes(l.status);
               const budget = budgetText(l);
               const pax = paxText(l);
               const yacht = l.yachtPreferenceName || "Any yacht";
               const assigneeId = String(l.assignedTo || l.createdBy || "");
-              const assigneeName = assigneeId && assigneeId !== String(meta?.me?.id) ? personName(meta, assigneeId) : "";
-              const fuYmd = istYmd(l.nextFollowUpAt);
+              const assigneeName = assigneeId ? personName(meta, assigneeId) : ""; // every lead shows who has it
+              const showDue = l.status !== "converted"; // converted leads have no due date
+              const fuYmd = showDue ? istYmd(l.nextFollowUpAt) : "";
               const fuDateText = fuYmd ? formatYmd(fuYmd) : "";
               const dueLabel = !due || due.tone === "none" ? "" : due.tone === "soon" ? `Due ${due.text.charAt(0).toLowerCase()}${due.text.slice(1)}` : due.text;
               const fuToneClass = TONE_BOX[due?.tone || "none"];

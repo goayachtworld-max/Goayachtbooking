@@ -311,9 +311,39 @@ export const listLeads = async (req, res) => {
   if (qStr(q.q).trim()) {
     const raw = qStr(q.q).trim().slice(0, 60);
     const digits = raw.replace(/\D/g, "");
-    const or = [{ customerName: { $regex: escapeRegex(raw), $options: "i" } }];
+    const rx = { $regex: escapeRegex(raw), $options: "i" };
+    const or = [{ customerName: rx }, { requirements: rx }]; // name + notes
     if (digits.length >= 3) or.push({ phone: { $regex: escapeRegex(digits) } });
+    const yachtIds = await YachtModel.find({ company: { $in: userCompanyIds(req) }, name: rx }).select("_id").limit(50).lean();
+    if (yachtIds.length) or.push({ yachtPreference: { $in: yachtIds.map((y) => y._id) } }); // yacht name
     filter.$or = or;
+  }
+
+  // ── filters: yacht · booking in X days · pax range · due date ──
+  if (mongoose.isValidObjectId(qStr(q.yacht))) filter.yachtPreference = toOid(qStr(q.yacht));
+  if (/^\d{1,2}$/.test(qStr(q.bookingIn))) {
+    const d = new Date(Date.now() + 5.5 * 3600 * 1000 + Number(q.bookingIn) * 86400000);
+    filter.preferredDate = d.toISOString().slice(0, 10); // exactly that many days from today
+  }
+  if (/^\d{1,4}$/.test(qStr(q.paxMin)) || /^\d{1,4}$/.test(qStr(q.paxMax))) {
+    filter.pax = {};
+    if (/^\d{1,4}$/.test(qStr(q.paxMin))) filter.pax.$gte = Number(q.paxMin);
+    if (/^\d{1,4}$/.test(qStr(q.paxMax))) filter.pax.$lte = Number(q.paxMax);
+  }
+  if (q.dueFilter) {
+    const t0 = startOfTodayIST().getTime();
+    const day = 86400000;
+    const ranges = {
+      overdue: { $ne: null, $lt: new Date(t0) },
+      today: { $gte: new Date(t0), $lt: new Date(t0 + day) },
+      tomorrow: { $gte: new Date(t0 + day), $lt: new Date(t0 + 2 * day) },
+      week: { $gte: new Date(t0), $lt: new Date(t0 + 8 * day) },
+      none: null,
+    };
+    if (q.dueFilter in ranges) {
+      filter.status = { $in: OPEN_STATUSES };
+      filter.$and = [...(filter.$and || []), { nextFollowUpAt: ranges[q.dueFilter] }];
+    }
   }
 
   if (YMD_RE.test(q.createdFrom || "") || YMD_RE.test(q.createdTo || "")) {
@@ -354,7 +384,9 @@ export const listLeads = async (req, res) => {
 
   // Default order (no ?sort): 1) open leads, earliest ride first  2) open leads with an overdue follow-up
   // 3) converted / closed leads last. Undated rides go after dated ones; rides already in the past after those.
-  const smart = !q.sort && q.followUpDue !== "true" && q.overdue !== "true" && q.followUps !== "true";
+  const byFollowUp = q.followUpDue === "true" || q.overdue === "true" || q.followUps === "true";
+  const sortMode = byFollowUp ? null : !q.sort ? "smart" : ["event", "due", "pax"].includes(q.sort) ? q.sort : null;
+  const smart = !!sortMode;
   const todayYmd = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
   const pageQuery = smart
     ? LeadModel.aggregate([
@@ -368,6 +400,7 @@ export const listLeads = async (req, res) => {
                 { $cond: [{ $and: [{ $ne: [{ $ifNull: ["$nextFollowUpAt", null] }, null] }, { $lt: ["$nextFollowUpAt", startOfTodayIST()] }] }, 1, 0] },
               ],
             },
+            _due: { $ifNull: ["$nextFollowUpAt", new Date("9999-01-01")] },
             _ride: {
               $cond: [
                 { $eq: [{ $ifNull: ["$preferredDate", ""] }, ""] },
@@ -377,10 +410,16 @@ export const listLeads = async (req, res) => {
             },
           },
         },
-        { $sort: { _rank: 1, _ride: 1, createdAt: -1, _id: 1 } },
+        {
+          $sort:
+            sortMode === "event" ? { _ride: 1, createdAt: -1, _id: 1 }                       // nearest booking date
+            : sortMode === "due" ? { _due: 1, createdAt: -1, _id: 1 }                         // due date, soonest first
+            : sortMode === "pax" ? { pax: -1, createdAt: -1, _id: 1 }                         // most guests first
+            : { _rank: 1, _ride: 1, createdAt: -1, _id: 1 },
+        },
         { $skip: (page - 1) * limit },
         { $limit: limit },
-        { $project: { activities: 0, _rank: 0, _ride: 0 } },
+        { $project: { activities: 0, _rank: 0, _ride: 0, _due: 0 } },
       ])
     : LeadModel.find(filter).select("-activities").sort(sort).skip((page - 1) * limit).limit(limit);
 
