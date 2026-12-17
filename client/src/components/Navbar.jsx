@@ -197,7 +197,7 @@ function Navbar({ user, onLogout }) {
     for (const [prefix, title] of PAGE_TITLE_PREFIXES) {
       if (path === prefix || path.startsWith(prefix + "/")) return title;
     }
-    return user.type === "admin" ? "Dashboard" : "Boating Assistance";
+    return (user.type === "admin" || user.type === "onsite") ? "Dashboard" : "Boating Assistance";
   })();
 
   const allNavItems = [
@@ -320,10 +320,11 @@ function Navbar({ user, onLogout }) {
     },
   ].filter((item) => item.show);
 
+  const canAccessDashboard = user?.type === "admin" || user?.type === "onsite";
   const homeItem = {
     label: "Home",
-    to: user?.type === "admin" ? "/admin" : "/bookings",
-    path: user?.type === "admin" ? "/admin" : "/bookings",
+    to: canAccessDashboard ? "/admin" : "/bookings",
+    path: canAccessDashboard ? "/admin" : "/bookings",
     icon: (
       <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" fill="currentColor" viewBox="0 0 16 16">
         <path d="M8.354 1.146a.5.5 0 0 0-.708 0l-6 6A.5.5 0 0 0 1.5 7.5v7a.5.5 0 0 0 .5.5h4.5v-4h3v4H14a.5.5 0 0 0 .5-.5v-7a.5.5 0 0 0-.146-.354L8.354 1.146z"/>
@@ -335,7 +336,7 @@ function Navbar({ user, onLogout }) {
 
   const bottomBarPaths = ["/bookings", "/availability", "/leads"];
   const bottomBarCoreItems = allNavItems.filter((item) => bottomBarPaths.includes(item.path));
-  const bottomBarItems = user?.type === "admin"
+  const bottomBarItems = canAccessDashboard
     ? [homeItem, ...bottomBarCoreItems]
     : bottomBarCoreItems;
 

@@ -1,4 +1,4 @@
-import { paidLines } from "../utils/addons";
+import { passPaidLines } from "../utils/addons";
 import { formatBookingDate } from "../utils/formatDate";
 import React, { useEffect, useState, useRef } from "react";
 import { getPublicYachtsAPI } from "../services/operations/yautAPI";
@@ -172,7 +172,7 @@ function TicketSearch() {
       ).map((i) => i.replace("- ", "").trim())
       : [];
     const paidServices = booking.extraDetails
-      ? paidLines(booking.extraDetails).map((i) => i.replace(/^[-*]\s*/, "").trim())
+      ? passPaidLines(booking.extraDetails).map((i) => i.replace(/^[-*]\s*/, "").trim())
       : [];
     const notes = booking.extraDetails
       ? booking.extraDetails.split("Notes:").slice(1).join("").trim()

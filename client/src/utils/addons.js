@@ -32,6 +32,12 @@ export const isPaidLine = (line = "") =>
 /** Raw paid add-on lines from extraDetails: only the services block, never the free-text notes. */
 export const paidLines = (extraDetails = "") =>
   String(extraDetails || "").split("Notes:")[0].split("\n").map((l) => l.trim()).filter((l) => l && isPaidLine(l));
+/* Boarding pass only: friendlier wording for some add-ons (everywhere else keeps the saved name). */
+const DRONE_PASS_LABEL = "Drone Videography , Photography + 1 Reel";
+export const passAddonLabel = (line = "") =>
+  /drone/i.test(line) ? line.replace(/^(\s*[-*•]?\s*).*$/, (_, prefix) => `${prefix}${DRONE_PASS_LABEL}`) : line;
+/** paidLines() with boarding-pass wording. Use ONLY for boarding passes. */
+export const passPaidLines = (extraDetails = "") => paidLines(extraDetails).map(passAddonLabel);
 export const isInclusionLine = (line = "") => INCLUSION_KEYWORDS.some((k) => line.toLowerCase().includes(k));
 export const addonIcon = (name = "") => PAID_ADDONS.find((a) => name.toLowerCase().includes(a.match))?.icon || "";
 

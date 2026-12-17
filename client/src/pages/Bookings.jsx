@@ -1,4 +1,4 @@
-import { PAID_ADDONS, paidLines } from "../utils/addons";
+import { PAID_ADDONS, paidLines, passPaidLines } from "../utils/addons";
 import { formatBookingDate } from "../utils/formatDate";
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -533,7 +533,7 @@ function Bookings({ user }) {
       ["Soft Drink", "Ice Cube", "Water Bottles", "Bluetooth Speaker", "Captain", "Snacks"]
         .some((k) => i.includes(k))
     );
-    const paidServices = paidLines(extraDetails);
+    const paidServices = passPaidLines(extraDetails);
     const notes = extraDetails.includes("Notes:")
       ? extraDetails.split("Notes:").slice(1).join("Notes:").trim()
       : "";
@@ -843,7 +843,7 @@ Goa Yacht World`;
 
   // ---------------- RENDER ----------------
   return (
-    <div className="container mt-1 pb-2">
+    <div className="container mt-1 bk-page">
       <WhatsAppBanner user={user} />
       {/* Mobile header: count badge + quotation button (only on mobile) */}
       {isMobile && (

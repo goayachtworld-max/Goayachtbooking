@@ -354,13 +354,12 @@ export default function AdminDashboard({ user }) {
     minWidth: 0,
   });
 
-  /* ── fixed-size card for Bookings · Today ── */
+  /* ── fixed-size card for Bookings · Today (full width <= 460px via CSS) ── */
   const todayCardStyle = (statusColor) => ({
     ...pillBase(statusColor),
     flexDirection: "column",
     alignItems: "stretch",
     gap: 8,
-    width: 320,
     boxSizing: "border-box",
     overflow: "hidden",
   });
@@ -455,9 +454,9 @@ export default function AdminDashboard({ user }) {
         </div>
 
         {!bookingsLoaded ? (
-          <div style={{ display:"flex", gap:6 }}>
+          <div className={styles.todayCardsGrid}>
             {[1,2,3].map(i => (
-              <div key={i} style={{ width:320, height:64, borderRadius:9, background:"#e8edf2", animation:"db-shimmer 1.4s ease-in-out infinite" }} />
+              <div key={i} className={styles.todaySkelCard} />
             ))}
           </div>
         ) : filteredToday.length === 0 ? (
@@ -465,7 +464,7 @@ export default function AdminDashboard({ user }) {
             {todayBookings.length === 0 ? "No bookings scheduled for today." : "No bookings match your filters."}
           </div>
         ) : (
-          <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
+          <div className={styles.todayCardsGrid}>
             {filteredToday.map((b) => {
               const isCompleted = new Date(`${b.date.split("T")[0]}T${b.endTime}:00+05:30`) < new Date(new Date().toLocaleString("en-US",{timeZone:"Asia/Kolkata"}));
               const statusColor = isCompleted ? "#6366f1" : b.status==="confirmed" ? "#16a34a" : "#d97706";
@@ -476,6 +475,7 @@ export default function AdminDashboard({ user }) {
               return (
                 <div
                   key={b._id}
+                  className={styles.todayCard}
                   onClick={() => navigate("/bookings", { state: { bookingId: b._id } })}
                   style={todayCardStyle(statusColor)}
                   onMouseEnter={e => e.currentTarget.style.boxShadow="0 4px 12px rgba(15,23,42,0.10)"}

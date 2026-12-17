@@ -322,7 +322,6 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
   };
 
   const remove = async () => {
-    if (!window.confirm(`Delete the lead for ${lead.customerName}? This cannot be undone from the app.`)) return;
     setBusy(true);
     setError("");
     try {
@@ -331,7 +330,9 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
       onChanged?.();
       onClose();
     } catch (err) {
-      setError(errorMessage(err));
+      const msg = errorMessage(err);
+      setError(msg);
+      toast.error(msg);
       setBusy(false);
     }
   };

@@ -1,4 +1,4 @@
-import { paidLines } from "../utils/addons";
+import { passPaidLines } from "../utils/addons";
 import { formatBookingDate } from "../utils/formatDate";
 import {
   Document,
@@ -366,7 +366,7 @@ export default function BoardingPassPDF({ booking }) {
     )
     : [];
 
-  const paidServices = paidLines(extraDetails);
+  const paidServices = passPaidLines(extraDetails);
 
   const notes = extraDetails.includes("Notes:")
     ? extraDetails.split("Notes:").slice(1).join("Notes:").trim()

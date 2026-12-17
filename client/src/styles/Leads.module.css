@@ -944,7 +944,7 @@
 @media (max-width: 767px) {
   .leadList { gap: 9px; }
   .leadCard { padding: 10px; gap: 6px; border-radius: 14px; }
-  .leadCardMain { grid-template-columns: minmax(0, 1fr) minmax(0, 0.96fr); gap: 8px; }
+  .leadCardMain { grid-template-columns: minmax(0, 6fr) minmax(0, 4fr); gap: 7px; }
   .leadCardLeft { padding-right: 7px; gap: 5px; }
   .leadIdentity { gap: 6px; }
   .leadAvatar { width: 26px; height: 26px; }
@@ -957,19 +957,20 @@
   .leadMetaList { gap: 3px; }
   .leadMetaItem { font-size: 0.69rem; gap: 4px; }
   .leadMetaIc { width: 12px; height: 12px; }
-  .cardIcons { gap: 5px; margin-top: 2px; }
+  .cardIcons { gap: 10px; margin-top: 2px; }
   .iconBtn { width: 27px; height: 27px; }
   .iconBtn svg { width: 13px; height: 13px; }
-  .bookingBoxLeft { padding: 5px 6px; gap: 4px; }
-  .bookingBoxIc { width: 12px; height: 12px; }
+  .leadCardRight { gap: 5px; }
+  .bookingBoxLeft { padding: 5px 5px; gap: 3px; }
+  .bookingBoxIc { width: 11px; height: 11px; }
   .bookingBoxLbl { font-size: 0.54rem; }
   .bookingBoxDate { font-size: 0.68rem; }
-  .bookingBoxCount { padding: 4px 5px; min-width: 32px; }
+  .bookingBoxCount { padding: 4px 4px; min-width: 28px; }
   .countSmall { font-size: 0.5rem; }
   .countBig { font-size: 0.78rem; }
   .mobileFuPill { font-size: 0.61rem; padding: 4px 6px; gap: 4px; line-height: 1.22; border-radius: 8px; }
   .mobileFuPill svg { width: 11px; height: 11px; flex-shrink: 0; }
-  .cardAssignee { font-size: 0.62rem; }
+  .cardAssignee { font-size: 0.62rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 /* Desktop / tablet (>= 768px): 2-column grid matching Screenshot 2 */

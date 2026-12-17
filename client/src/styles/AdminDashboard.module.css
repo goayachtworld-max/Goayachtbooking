@@ -421,6 +421,22 @@
   color: #0f172a;
 }
 
+.todayCardsGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.todayCard {
+  width: 320px;
+}
+.todaySkelCard {
+  width: 320px;
+  height: 64px;
+  border-radius: 9px;
+  background: #e8edf2;
+  animation: db-shimmer 1.4s ease-in-out infinite;
+}
+
 /* ── Skeleton shimmer ── */
 @keyframes db-shimmer {
   0%   { background-position: -400px 0; }
@@ -474,6 +490,13 @@
   .heroBanner { padding: 1rem 1rem 2.4rem; }
   .contentArea { padding: 0 0.75rem 1rem; }
   .skelNum   { width: 38px; height: 1.3rem; }
+}
+
+@media (max-width: 460px) {
+  .todayCard,
+  .todaySkelCard {
+    width: 100%;
+  }
 }
 
 @media (max-width: 360px) {

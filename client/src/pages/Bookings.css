@@ -943,3 +943,13 @@
   animation: bk-shimmer 1.4s ease-in-out infinite;
   border-radius: 6px;
 }
+
+.bk-page {
+  padding-bottom: 16px;
+}
+
+@media (max-width: 767.98px) {
+  .bk-page {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+}
