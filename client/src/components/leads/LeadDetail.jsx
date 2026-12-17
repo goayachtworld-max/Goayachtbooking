@@ -107,7 +107,7 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
   const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [panel, setPanel] = useState(initialPanel); // quote | lost | complete | followup | note | fu | followstatus
+  const [panel, setPanel] = useState(initialPanel === "followup" || initialPanel === "note" || initialPanel === "quote" ? initialPanel : null);
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const [showAllTimeline, setShowAllTimeline] = useState(false);
   const statusMenuRef = useRef(null);
@@ -117,7 +117,11 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
   const [waNext, setWaNext] = useState("2");
   // quotation
   const [q, setQ] = useState({ amount: "", tokenAmount: "", yachtId: "", validUntil: "", sentVia: "WhatsApp", note: "" });
-  // lost / completed
+  // staged changes saved together via single bottom Save button
+  const [draftStatus, setDraftStatus] = useState("");
+  const [draftFuDate, setDraftFuDate] = useState("");
+  const [assignTo, setAssignTo] = useState("");
+  // lost / completed details
   const [lostCode, setLostCode] = useState("price_too_high");
   const [lostNote, setLostNote] = useState("");
   const [doneNote, setDoneNote] = useState("");
@@ -125,11 +129,6 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
   const [noteType, setNoteType] = useState("note");
   const [noteText, setNoteText] = useState("");
   const [noteNext, setNoteNext] = useState("keep");
-  // follow-up date
-  const [fuDate, setFuDate] = useState("");
-  // "Follow up" status
-  const [fsChoice, setFsChoice] = useState("2");
-  const [fsDate, setFsDate] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -143,10 +142,11 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
-    if (lead && initialPanel === "fu") {
-      setFuDate(followUpYmd(lead));
-    }
-  }, [lead, initialPanel]);
+    if (!lead) return;
+    setDraftStatus(lead.status || "");
+    setDraftFuDate(followUpYmd(lead));
+    setAssignTo(String(lead.assignedTo || lead.createdBy || ""));
+  }, [lead]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -200,7 +200,6 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
     setStatusMenuOpen(false);
     setPanel((p) => (p === name ? null : name));
     if (name === "followup" && lead) setWaText(followUpMessage(lead));
-    if (name === "fu" && lead) setFuDate(followUpYmd(lead));
     if (name === "quote" && lead) {
       const l = latestQuotation(lead);
       setQ({
@@ -211,6 +210,15 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
         sentVia: "WhatsApp",
         note: "",
       });
+    }
+  };
+
+  const selectDraftStatus = (next) => {
+    setError("");
+    setStatusMenuOpen(false);
+    setDraftStatus(next);
+    if (next === "follow_up" && !draftFuDate) {
+      setDraftFuDate(addDaysYmd(todayIST(), 2));
     }
   };
 
@@ -238,55 +246,136 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
     if (ok) setPanel(null);
   };
 
-  const markLost = async (e) => {
-    e.preventDefault();
-    const ok = await run(
-      () => updateLeadStatusAPI(lead._id, { status: "lost", lostReason: { code: lostCode, note: lostNote } }, token),
-      "Saved as not interested"
-    );
-    if (ok) { setPanel(null); setLostNote(""); }
-  };
-
-  const markCompleted = async (e) => {
-    e.preventDefault();
-    const ok = await run(
-      () => updateLeadStatusAPI(lead._id, { status: "completed", note: doneNote }, token),
-      "Marked as completed"
-    );
-    if (ok) { setPanel(null); setDoneNote(""); }
-  };
-
   // ── assignee (the assign control is admin-only) ──
-  const [assignTo, setAssignTo] = useState("");
   const assigneeId = String(lead?.assignedTo || lead?.createdBy || "");
+  const savedFuYmd = followUpYmd(lead);
+  const effectiveStatus = (open ? draftStatus : lead?.status) || lead?.status || "";
   const isAdmin = meta?.me?.type === "admin";
   const assignable = (meta?.people || []).filter(
     (p) => ["admin", "onsite"].includes(p.type) && (p.company || []).map(String).includes(String(lead?.company))
   );
-  const saveAssign = async () => {
-    const ok = await run(() => assignLeadAPI(lead._id, assignTo, token), "Lead assigned");
-    if (ok) setAssignTo("");
-  };
 
-  const markContacted = () => {
+  const statusChanged = Boolean(lead && open && effectiveStatus && effectiveStatus !== lead.status);
+  const fuChanged = Boolean(lead && open && draftFuDate !== savedFuYmd);
+  const assignChanged = Boolean(lead && open && isAdmin && assignTo && assignTo !== assigneeId);
+  const notePending = Boolean(lead && open && panel === "note" && noteText.trim());
+  const hasPendingChanges = statusChanged || fuChanged || assignChanged || notePending;
+
+  const reopenLead = () => {
     setStatusMenuOpen(false);
     return run(
       () => updateLeadStatusAPI(lead._id, { status: "contacted" }, token),
-      lead.status === "lost" ? "Lead reopened" : "Marked as contacted"
+      "Lead reopened"
     );
   };
 
-  const saveFollowUpStatus = async () => {
-    const when = fsChoice === "custom" ? fsDate : addDaysYmd(todayIST(), Number(fsChoice));
-    if (!when) {
-      setError("Pick a follow-up date");
+  const saveAllChanges = async () => {
+    if (!lead || !open || !hasPendingChanges) return;
+    if (effectiveStatus === "completed" && !doneNote.trim()) {
+      const msg = "Please enter what was done to mark as completed";
+      setError(msg);
+      toast.error(msg);
       return;
     }
-    const ok = await run(
-      () => updateLeadStatusAPI(lead._id, { status: "follow_up", nextFollowUpAt: when }, token),
-      "Follow up planned"
-    );
-    if (ok) setPanel(null);
+    if (effectiveStatus === "lost" && lostCode === "other" && !lostNote.trim()) {
+      const msg = "Please add a note when the reason is Other";
+      setError(msg);
+      toast.error(msg);
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+    try {
+      let latestLead = lead;
+
+      // 1. Assign first while lead is still guaranteed open on backend
+      if (assignChanged) {
+        const res = await assignLeadAPI(lead._id, assignTo, token);
+        if (res.data?.lead) latestLead = res.data.lead;
+      }
+
+      // 2. Save pending note if user typed one in the Note box
+      if (notePending) {
+        const noteBody = { type: noteType, text: noteText.trim() };
+        if (!fuChanged && noteNext !== "keep") {
+          noteBody.nextFollowUpAt = nextDateFromChoice(noteNext);
+        }
+        const res = await addLeadActivityAPI(lead._id, noteBody, token);
+        if (res.data?.lead) latestLead = res.data.lead;
+      }
+
+      // 3. Status update and/or follow-up date update
+      if (statusChanged && effectiveStatus === "follow_up") {
+        const nextWhen = draftFuDate || addDaysYmd(todayIST(), 2);
+        const res = await updateLeadStatusAPI(
+          lead._id,
+          { status: "follow_up", nextFollowUpAt: nextWhen },
+          token
+        );
+        if (res.data?.lead) latestLead = res.data.lead;
+      } else if (statusChanged && effectiveStatus === "lost") {
+        const res = await updateLeadStatusAPI(
+          lead._id,
+          { status: "lost", lostReason: { code: lostCode, note: lostNote.trim() } },
+          token
+        );
+        if (res.data?.lead) latestLead = res.data.lead;
+      } else if (statusChanged && effectiveStatus === "completed") {
+        const res = await updateLeadStatusAPI(
+          lead._id,
+          { status: "completed", note: doneNote.trim() },
+          token
+        );
+        if (res.data?.lead) latestLead = res.data.lead;
+      } else {
+        if (statusChanged) {
+          const res = await updateLeadStatusAPI(lead._id, { status: effectiveStatus }, token);
+          if (res.data?.lead) latestLead = res.data.lead;
+        }
+        if (fuChanged) {
+          const res = await updateLeadAPI(
+            lead._id,
+            { nextFollowUpAt: draftFuDate || null },
+            token
+          );
+          if (res.data?.lead) latestLead = res.data.lead;
+        }
+      }
+
+      setLead(latestLead);
+      setLostNote("");
+      setDoneNote("");
+      if (notePending) {
+        setNoteText("");
+        setNoteNext("keep");
+        setPanel(null);
+      }
+      toast.success(
+        statusChanged && !assignChanged && !fuChanged
+          ? effectiveStatus === "lost"
+            ? "Saved as not interested"
+            : effectiveStatus === "completed"
+            ? "Marked as completed"
+            : effectiveStatus === "follow_up"
+            ? "Follow up planned"
+            : "Status updated"
+          : assignChanged && !statusChanged && !fuChanged
+          ? "Lead assigned"
+          : fuChanged && !statusChanged && !assignChanged
+          ? draftFuDate
+            ? "Follow-up date saved"
+            : "Follow-up cleared"
+          : "Changes saved"
+      );
+      onChanged?.();
+    } catch (err) {
+      const msg = errorMessage(err);
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const saveNote = async (e) => {
@@ -295,14 +384,6 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
     if (open && noteNext !== "keep") body.nextFollowUpAt = nextDateFromChoice(noteNext);
     const ok = await run(() => addLeadActivityAPI(lead._id, body, token), "Saved");
     if (ok) { setNoteText(""); setNoteNext("keep"); setPanel(null); }
-  };
-
-  const saveFollowUpDate = async (clear = false) => {
-    const ok = await run(
-      () => updateLeadAPI(lead._id, { nextFollowUpAt: clear || !fuDate ? null : fuDate }, token),
-      clear || !fuDate ? "Follow-up cleared" : "Follow-up saved"
-    );
-    if (ok) setPanel(null);
   };
 
   const createBooking = () => {
@@ -337,7 +418,7 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
     }
   };
 
-  const meta_ = lead ? STATUS_META[lead.status] : null;
+  const meta_ = lead ? STATUS_META[effectiveStatus] || STATUS_META[lead.status] : null;
 
   const kvIcon = (k, v, IconComp, isPhone = false) =>
     v ? (
@@ -360,15 +441,15 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
   // Build 5-stage calling cycle stepper (action keys resolved during render to avoid stale closures)
   const steps = useMemo(() => {
     if (!lead) return [];
-    const st = lead.status;
+    const st = effectiveStatus || lead.status;
     const isNew = st === "new";
     const isContacted = st === "contacted";
     const isFollowUp = st === "follow_up" || st === "quotation_sent";
     const isLost = st === "lost";
     const isClosed = st === "completed" || st === "converted";
 
-    const fuSub = lead.nextFollowUpAt
-      ? `${formatYmd(followUpYmd(lead), false)}${lead.isDueToday ? " (Due)" : lead.isOverdue ? " (Overdue)" : ""}`
+    const fuSub = draftFuDate
+      ? formatYmd(draftFuDate, false)
       : "";
 
     return [
@@ -394,7 +475,7 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
         sub: fuSub,
         state: isFollowUp ? "active" : isClosed ? "done" : "idle",
         Icon: UserCheck,
-        action: open ? "followstatus" : null,
+        action: open ? "follow_up" : null,
       },
       {
         key: "lost",
@@ -410,15 +491,14 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
         sub: isClosed && lead.closedAt ? formatStepTime(lead.closedAt) : "",
         state: isClosed ? "doneActive" : "idle",
         Icon: Flag,
-        action: open ? "complete" : null,
+        action: open ? "completed" : null,
       },
     ];
-  }, [lead, open]);
+  }, [lead, open, effectiveStatus, draftFuDate]);
 
   const handleStepClick = (action) => {
     if (!action || busy) return;
-    if (action === "contacted") markContacted();
-    else openPanel(action);
+    selectDraftStatus(action);
   };
 
   const allActivities = useMemo(() => [...(lead?.activities || [])].reverse(), [lead]);
@@ -534,7 +614,7 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
                 </div>
               </div>
 
-              {/* Current Status + Next Follow-up Due row */}
+              {/* Current Status + Follow up Date row */}
               {open && (
                 <div className={styles.statusBarWrap}>
                   <div className={styles.statusBar}>
@@ -556,27 +636,35 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
                           <div className={styles.statusDropMenu}>
                             <button
                               type="button"
-                              className={`${styles.statusDropItem} ${lead.status === "contacted" ? styles.statusDropItemOn : ""}`}
-                              disabled={busy || lead.status === "contacted"}
-                              onClick={markContacted}
+                              className={`${styles.statusDropItem} ${effectiveStatus === "contacted" ? styles.statusDropItemOn : ""}`}
+                              disabled={busy}
+                              onClick={() => selectDraftStatus("contacted")}
                             >
                               Contacted
                             </button>
                             <button
                               type="button"
-                              className={`${styles.statusDropItem} ${lead.status === "follow_up" ? styles.statusDropItemOn : ""}`}
+                              className={`${styles.statusDropItem} ${effectiveStatus === "follow_up" ? styles.statusDropItemOn : ""}`}
                               disabled={busy}
-                              onClick={() => openPanel("followstatus")}
+                              onClick={() => selectDraftStatus("follow_up")}
                             >
                               Follow up
                             </button>
                             <button
                               type="button"
-                              className={styles.statusDropItem}
+                              className={`${styles.statusDropItem} ${effectiveStatus === "lost" ? styles.statusDropItemOn : ""}`}
                               disabled={busy}
-                              onClick={() => openPanel("lost")}
+                              onClick={() => selectDraftStatus("lost")}
                             >
                               Not interested
+                            </button>
+                            <button
+                              type="button"
+                              className={`${styles.statusDropItem} ${effectiveStatus === "completed" ? styles.statusDropItemOn : ""}`}
+                              disabled={busy}
+                              onClick={() => selectDraftStatus("completed")}
+                            >
+                              Completed
                             </button>
                           </div>
                         )}
@@ -584,57 +672,55 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
                     </div>
 
                     <div className={styles.fuDueGroup}>
-                      <div className={`${styles.fuDuePill} ${lead.isOverdue ? styles.fuDuePillOver : lead.nextFollowUpAt ? styles.fuDuePillAmber : styles.fuDuePillNone}`}>
-                        <Clock size={14} />
-                        <span>
-                          {lead.nextFollowUpAt ? (
-                            <>Next Follow-up Due <strong>{formatYmd(followUpYmd(lead))}</strong></>
-                          ) : (
-                            "No follow-up planned"
-                          )}
-                        </span>
-                      </div>
-                      {lead.isOverdue && <span className={`${styles.badge} ${styles.flagOver}`}>Overdue</span>}
-                      {lead.isDueToday && <span className={`${styles.badge} ${styles.flagDue}`}>Due today</span>}
-                      {lead.isStale && <span className={`${styles.badge} ${styles.flagStale}`}>No contact 2+ days</span>}
-                      <button
-                        type="button"
-                        className={styles.changeDateBtn}
-                        onClick={() => openPanel("fu")}
-                      >
-                        <Calendar size={14} />
-                        <span>Change date</span>
-                      </button>
+                      <span className={styles.statusBarLbl}>Follow up Date:</span>
+                      <span className={`${styles.fuDateVal} ${draftFuDate ? styles.fuDateValSet : ""}`}>
+                        {draftFuDate ? formatYmd(draftFuDate) : "Not set"}
+                      </span>
+                      <BookingDatePicker
+                        value={draftFuDate}
+                        minDate={todayIST()}
+                        onChange={(ymd) => setDraftFuDate(ymd)}
+                        panelAlign="right"
+                        initialOpen={initialPanel === "fu"}
+                        disabled={busy}
+                        renderTrigger={({ toggle, showCal, disabled }) => (
+                          <button
+                            type="button"
+                            className={`${styles.calIconBtn} ${showCal ? styles.calIconBtnActive : ""}`}
+                            onClick={toggle}
+                            disabled={disabled}
+                            aria-label="Select follow-up date"
+                            title="Select follow-up date"
+                          >
+                            <Calendar size={15} />
+                          </button>
+                        )}
+                      />
                     </div>
                   </div>
 
-                  {panel === "followstatus" && (
+                  {effectiveStatus === "lost" && (
                     <div className={styles.panel}>
-                      <div className={styles.row} style={{ flexWrap: "wrap" }}>
-                        <select className={styles.select} style={{ maxWidth: 170 }} value={fsChoice} onChange={(e) => setFsChoice(e.target.value)}>
-                          <option value="1">Tomorrow</option>
-                          <option value="2">In 2 days</option>
-                          <option value="3">In 3 days</option>
-                          <option value="7">In 1 week</option>
-                          <option value="custom">Pick a date…</option>
+                      <div className={styles.field}>
+                        <label className={styles.label}>Not interested reason *</label>
+                        <select className={styles.select} value={lostCode} onChange={(e) => setLostCode(e.target.value)}>
+                          {LOST_REASONS.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
                         </select>
-                        {fsChoice === "custom" && (
-                          <div style={{ minWidth: 170 }}><BookingDatePicker value={fsDate} minDate={todayIST()} onChange={setFsDate} placeholder="Pick a date" /></div>
-                        )}
-                        <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} disabled={busy} onClick={saveFollowUpStatus}>
-                          Save follow up
-                        </button>
+                      </div>
+                      <div className={styles.field} style={{ marginTop: 8 }}>
+                        <label className={styles.label}>Note{lostCode === "other" ? " *" : ""}</label>
+                        <textarea className={styles.textarea} value={lostNote} maxLength={500} required={lostCode === "other"} onChange={(e) => setLostNote(e.target.value)} placeholder="Optional details" />
                       </div>
                     </div>
                   )}
 
-                  {panel === "fu" && (
+                  {effectiveStatus === "completed" && (
                     <div className={styles.panel}>
-                      <div className={styles.row} style={{ flexWrap: "wrap" }}>
-                        <div style={{ minWidth: 190 }}><BookingDatePicker value={fuDate} minDate={todayIST()} onChange={setFuDate} placeholder="Pick a date" /></div>
-                        <button type="button" className={`${styles.btn} ${styles.btnPrimary} ${styles.btnSmall}`} disabled={busy} onClick={() => saveFollowUpDate(false)}>Save</button>
-                        <button type="button" className={`${styles.btn} ${styles.btnGhost} ${styles.btnSmall}`} disabled={busy} onClick={() => saveFollowUpDate(true)}>Clear</button>
+                      <div className={styles.field}>
+                        <label className={styles.label}>What was done? *</label>
+                        <textarea className={styles.textarea} value={doneNote} maxLength={500} required onChange={(e) => setDoneNote(e.target.value)} placeholder="e.g. Shared details on call, no booking needed" />
                       </div>
+                      <div className={styles.hint} style={{ marginTop: 6 }}>Completed means the inquiry was handled without a booking. It cannot be reopened.</div>
                     </div>
                   )}
                 </div>
@@ -645,33 +731,23 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
                 <div className={styles.assignRow}>
                   <span className={styles.k}>Assigned to</span>
                   {isAdmin && open ? (
-                    <>
-                      <div className={styles.assignSelectWrap}>
-                        <User size={15} className={styles.assignUserIc} />
-                        <select
-                          className={`${styles.select} ${styles.assignSel}`}
-                          value={assignTo || assigneeId}
-                          onChange={(e) => setAssignTo(e.target.value)}
-                        >
-                          {!assignable.some((p) => String(p._id) === assigneeId) && (
-                            <option value={assigneeId}>{personName(meta, assigneeId) || "—"}</option>
-                          )}
-                          {assignable.map((p) => (
-                            <option key={p._id} value={p._id}>
-                              {p.name} ({p.type === "admin" ? "Admin" : "Staff"})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <button
-                        type="button"
-                        className={`${styles.btn} ${styles.btnAssign}`}
-                        disabled={busy || !assignTo || assignTo === assigneeId}
-                        onClick={saveAssign}
+                    <div className={styles.assignSelectWrap}>
+                      <User size={15} className={styles.assignUserIc} />
+                      <select
+                        className={`${styles.select} ${styles.assignSel}`}
+                        value={assignTo || assigneeId}
+                        onChange={(e) => setAssignTo(e.target.value)}
                       >
-                        Assign
-                      </button>
-                    </>
+                        {!assignable.some((p) => String(p._id) === assigneeId) && (
+                          <option value={assigneeId}>{personName(meta, assigneeId) || "—"}</option>
+                        )}
+                        {assignable.map((p) => (
+                          <option key={p._id} value={p._id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   ) : (
                     <strong>{personName(meta, assigneeId) || "—"}</strong>
                   )}
@@ -684,11 +760,11 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
                       <Act icon={CalendarPlus} label="Create booking" short="Booking" className={styles.btnNavy} onClick={createBooking} />
                       <Act icon={NotebookPen} label="Note" className={styles.btnGhost} onClick={() => openPanel("note")} />
                       <Act icon={Pencil} label="Edit" className={styles.btnGhost} onClick={() => onEdit(lead)} />
-                      <Act icon={CircleCheck} label="Completed" className={styles.btnGhost} onClick={() => openPanel("complete")} />
+                      <Act icon={CircleCheck} label="Completed" className={styles.btnGhost} onClick={() => selectDraftStatus("completed")} />
                     </>
                   )}
                   {lead.status === "lost" && (
-                    <Act icon={RotateCcw} label="Reopen lead" short="Reopen" className={styles.btnNavy} disabled={busy} onClick={markContacted} />
+                    <Act icon={RotateCcw} label="Reopen lead" short="Reopen" className={styles.btnNavy} disabled={busy} onClick={reopenLead} />
                   )}
                   {lead.status === "converted" && lead.convertedBookingId && (
                     <Act icon={Eye} label="View booking" short="View" className={styles.btnNavy} onClick={() => navigate("/bookings", { state: { bookingId: lead.convertedBookingId } })} />
@@ -762,33 +838,6 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
                   </form>
                 )}
 
-                {panel === "lost" && open && (
-                  <form className={styles.panel} onSubmit={markLost}>
-                    <div className={styles.field}>
-                      <label className={styles.label}>Reason *</label>
-                      <select className={styles.select} value={lostCode} onChange={(e) => setLostCode(e.target.value)}>
-                        {LOST_REASONS.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
-                      </select>
-                    </div>
-                    <div className={styles.field} style={{ marginTop: 8 }}>
-                      <label className={styles.label}>Note{lostCode === "other" ? " *" : ""}</label>
-                      <textarea className={styles.textarea} value={lostNote} maxLength={500} required={lostCode === "other"} onChange={(e) => setLostNote(e.target.value)} />
-                    </div>
-                    <button type="submit" className={`${styles.btn} ${styles.btnDanger}`} style={{ marginTop: 8 }} disabled={busy}>Save as not interested</button>
-                  </form>
-                )}
-
-                {panel === "complete" && open && (
-                  <form className={styles.panel} onSubmit={markCompleted}>
-                    <div className={styles.field}>
-                      <label className={styles.label}>What was done? *</label>
-                      <textarea className={styles.textarea} value={doneNote} maxLength={500} required onChange={(e) => setDoneNote(e.target.value)} placeholder="e.g. Shared details on call, no booking needed" />
-                    </div>
-                    <div className={styles.hint} style={{ marginTop: 6 }}>Completed means the inquiry was handled without a booking. It cannot be reopened.</div>
-                    <button type="submit" className={`${styles.btn} ${styles.btnPrimary}`} style={{ marginTop: 8 }} disabled={busy}>Mark as completed</button>
-                  </form>
-                )}
-
                 {panel === "note" && (
                   <form className={styles.panel} onSubmit={saveNote}>
                     <div className={styles.row} style={{ flexWrap: "wrap" }}>
@@ -806,7 +855,7 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
                       )}
                     </div>
                     <textarea className={styles.textarea} style={{ marginTop: 8 }} value={noteText} maxLength={1000} required onChange={(e) => setNoteText(e.target.value)} placeholder="What happened?" />
-                    <button type="submit" className={`${styles.btn} ${styles.btnPrimary}`} style={{ marginTop: 8 }} disabled={busy}>Save</button>
+                    <button type="submit" className={`${styles.btn} ${styles.btnPrimary}`} style={{ marginTop: 8 }} disabled={busy}>Save note</button>
                   </form>
                 )}
               </div>
@@ -865,6 +914,19 @@ export default function LeadDetail({ leadId, initialPanel = null, meta, onClose,
             </>
           )}
         </div>
+
+        {lead && open && (
+          <div className={styles.modalFoot}>
+            <button
+              type="button"
+              className={`${styles.btn} ${effectiveStatus === "lost" ? styles.btnDanger : styles.btnPrimary} ${styles.btnWide}`}
+              disabled={busy || !hasPendingChanges}
+              onClick={saveAllChanges}
+            >
+              {busy ? "Saving…" : "Save"}
+            </button>
+          </div>
+        )}
       </div>
     </div>,
     document.body

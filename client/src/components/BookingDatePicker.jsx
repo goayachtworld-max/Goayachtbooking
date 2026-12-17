@@ -13,14 +13,23 @@ const getTodayIST = () => {
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 };
 
-export default function BookingDatePicker({ value, onChange, minDate, disabled, placeholder = "Select date", label }) {
+export default function BookingDatePicker({
+  value,
+  onChange,
+  minDate,
+  disabled,
+  placeholder = "Select date",
+  renderTrigger,
+  panelAlign = "left",
+  initialOpen = false,
+}) {
   const today    = getTodayIST();
   const initYear  = value ? parseInt(value.slice(0, 4))   : new Date().getFullYear();
   const initMonth = value ? parseInt(value.slice(5, 7))-1 : new Date().getMonth();
 
   const [calYear, setCalYear]   = useState(initYear);
   const [calMonth, setCalMonth] = useState(initMonth);
-  const [showCal, setShowCal]   = useState(false);
+  const [showCal, setShowCal]   = useState(Boolean(initialOpen));
   const ref = useRef(null);
 
   useEffect(() => {
@@ -64,38 +73,53 @@ export default function BookingDatePicker({ value, onChange, minDate, disabled, 
 
   return (
     <div ref={ref} style={{ position: "relative" }}>
-      <button
-        type="button"
-        className={`bk-cal-trigger${value ? " active" : ""}`}
-        style={{
-          width: "100%", justifyContent: "flex-start",
-          height: 42, borderRadius: 10, fontSize: 14,
-          opacity: disabled ? 0.5 : 1, cursor: disabled ? "not-allowed" : "pointer",
-        }}
-        disabled={disabled}
-        onClick={() => !disabled && setShowCal(v => !v)}
-      >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="4" width="18" height="18" rx="2"/>
-          <line x1="16" y1="2" x2="16" y2="6"/>
-          <line x1="8"  y1="2" x2="8"  y2="6"/>
-          <line x1="3"  y1="10" x2="21" y2="10"/>
-        </svg>
-        <span className="bk-cal-label" style={{ flex: 1, textAlign: "left", fontSize: 14 }}>
-          {value
-            ? formatLabel(value)
-            : <span style={{ color: "#94a3b8", fontWeight: 400 }}>{placeholder}</span>}
-        </span>
-        {value && !disabled && (
-          <span
-            className="bk-cal-clear"
-            onClick={(e) => { e.stopPropagation(); onChange(""); }}
-          >×</span>
-        )}
-      </button>
+      {renderTrigger ? (
+        renderTrigger({
+          toggle: () => !disabled && setShowCal((v) => !v),
+          showCal,
+          value,
+          disabled,
+        })
+      ) : (
+        <button
+          type="button"
+          className={`bk-cal-trigger${value ? " active" : ""}`}
+          style={{
+            width: "100%", justifyContent: "flex-start",
+            height: 42, borderRadius: 10, fontSize: 14,
+            opacity: disabled ? 0.5 : 1, cursor: disabled ? "not-allowed" : "pointer",
+          }}
+          disabled={disabled}
+          onClick={() => !disabled && setShowCal(v => !v)}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="4" width="18" height="18" rx="2"/>
+            <line x1="16" y1="2" x2="16" y2="6"/>
+            <line x1="8"  y1="2" x2="8"  y2="6"/>
+            <line x1="3"  y1="10" x2="21" y2="10"/>
+          </svg>
+          <span className="bk-cal-label" style={{ flex: 1, textAlign: "left", fontSize: 14 }}>
+            {value
+              ? formatLabel(value)
+              : <span style={{ color: "#94a3b8", fontWeight: 400 }}>{placeholder}</span>}
+          </span>
+          {value && !disabled && (
+            <span
+              className="bk-cal-clear"
+              onClick={(e) => { e.stopPropagation(); onChange(""); }}
+            >×</span>
+          )}
+        </button>
+      )}
 
       {showCal && (
-        <div className="bk-cal-panel" style={{ zIndex: 10000 }}>
+        <div
+          className="bk-cal-panel"
+          style={{
+            zIndex: 10000,
+            ...(panelAlign === "right" ? { left: "auto", right: 0, maxWidth: "calc(100vw - 32px)" } : {}),
+          }}
+        >
           <div className="bk-cal-hdr">
             <button type="button" className="bk-cal-nav" onClick={() => navigateMonth(-1)}>‹</button>
             <span className="bk-cal-month-label">{CAL_MONTHS[calMonth]} {calYear}</span>

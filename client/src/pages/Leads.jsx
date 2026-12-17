@@ -781,6 +781,52 @@ export default function Leads() {
               const fuToneClass = TONE_BOX[due?.tone || "none"];
               const countdown = bookingCountdown(l.preferredDate);
               const stop = (e) => e.stopPropagation();
+              const actionIcons = (
+                <div className={styles.cardIcons}>
+                  {open && (
+                    <>
+                      <a
+                        className={`${styles.iconBtn} ${styles.iconWa}`}
+                        href={waLink(l.phone, followUpMessage(l))}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="WhatsApp"
+                        aria-label="WhatsApp"
+                        onClick={stop}
+                      >
+                        <WhatsAppGlyph />
+                      </a>
+                      <a
+                        className={`${styles.iconBtn} ${styles.iconCall}`}
+                        href={`tel:${l.phone}`}
+                        title="Call"
+                        aria-label="Call"
+                        onClick={stop}
+                      >
+                        <Phone size={16} />
+                      </a>
+                      <button
+                        type="button"
+                        className={styles.iconBtn}
+                        title="Edit"
+                        aria-label="Edit"
+                        onClick={(e) => { stop(e); setFormLead(l); }}
+                      >
+                        <Pencil size={16} />
+                      </button>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    className={styles.iconBtn}
+                    title="Lead details"
+                    aria-label="Lead details"
+                    onClick={(e) => { stop(e); openDetail(l._id); }}
+                  >
+                    <MoreHorizontal size={17} />
+                  </button>
+                </div>
+              );
 
               return (
                 <div
@@ -789,7 +835,7 @@ export default function Leads() {
                   onClick={() => openDetail(l._id)}
                 >
                   <div className={styles.leadCardMain}>
-                    {/* Left column: avatar + name + phone + details + action circles */}
+                    {/* Left column: avatar + name + phone + details + desktop action circles */}
                     <div className={styles.leadCardLeft}>
                       <div className={styles.leadIdentity}>
                         <span className={styles.leadAvatar} aria-hidden="true">
@@ -832,54 +878,9 @@ export default function Leads() {
                           </div>
                         )}
                       </div>
-
-                      <div className={styles.cardIcons}>
-                        {open && (
-                          <>
-                            <a
-                              className={`${styles.iconBtn} ${styles.iconWa}`}
-                              href={waLink(l.phone, followUpMessage(l))}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              title="WhatsApp"
-                              aria-label="WhatsApp"
-                              onClick={stop}
-                            >
-                              <WhatsAppGlyph />
-                            </a>
-                            <a
-                              className={`${styles.iconBtn} ${styles.iconCall}`}
-                              href={`tel:${l.phone}`}
-                              title="Call"
-                              aria-label="Call"
-                              onClick={stop}
-                            >
-                              <Phone size={16} />
-                            </a>
-                            <button
-                              type="button"
-                              className={styles.iconBtn}
-                              title="Edit"
-                              aria-label="Edit"
-                              onClick={(e) => { stop(e); setFormLead(l); }}
-                            >
-                              <Pencil size={16} />
-                            </button>
-                          </>
-                        )}
-                        <button
-                          type="button"
-                          className={styles.iconBtn}
-                          title="Lead details"
-                          aria-label="Lead details"
-                          onClick={(e) => { stop(e); openDetail(l._id); }}
-                        >
-                          <MoreHorizontal size={17} />
-                        </button>
-                      </div>
                     </div>
 
-                    {/* Right column: Booking Date split box + status pill (desktop) + follow-up pill (mobile) + assignee */}
+                    {/* Right column: Booking Date split box + status pill (desktop) + follow-up date pill (mobile) */}
                     <div className={styles.leadCardRight}>
                       <div className={`${styles.bookingBox} ${countdown?.tone === "soon" ? styles.bookingBoxSoon : countdown?.tone === "past" ? styles.bookingBoxPast : ""}`}>
                         <div className={styles.bookingBoxLeft}>
@@ -915,20 +916,9 @@ export default function Leads() {
                       </div>
 
                       {open && (
-                        <div className={`${styles.mobileFuPill} ${fuToneClass}`}>
+                        <div className={`${styles.mobileFuPill} ${fuToneClass}`} title={due?.tone === "over" ? due.text : undefined}>
                           <Clock size={12} />
-                          <span>
-                            {fuDateText
-                              ? `Follow Up: ${fuDateText}${due?.tone === "over" ? ` (${due.text})` : ""}`
-                              : "No follow-up"}
-                          </span>
-                        </div>
-                      )}
-
-                      {assigneeName && (
-                        <div className={styles.cardAssignee}>
-                          <User size={12} />
-                          <span>Assignee: {assigneeName}</span>
+                          <span>{fuDateText || "No follow-up"}</span>
                         </div>
                       )}
                     </div>
@@ -960,6 +950,17 @@ export default function Leads() {
                       </button>
                     </div>
                   )}
+
+                  {/* Card action icons (left) + Assignee (right, same line) — sits above follow-up bar on desktop */}
+                  <div className={styles.cardBottomFoot}>
+                    <div className={styles.cardIconsWrap}>{actionIcons}</div>
+                    {assigneeName && (
+                      <div className={styles.cardAssignee}>
+                        <User size={12} />
+                        <span>Assignee: {assigneeName}</span>
+                      </div>
+                    )}
+                  </div>
                 </div>
               );
             })}

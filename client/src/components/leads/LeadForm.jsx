@@ -378,7 +378,7 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
                     <option value="">Myself (default)</option>
                     {assignable.map((p) => (
                       <option key={p._id} value={p._id}>
-                        {p.name} ({p.type === "admin" ? "Admin" : "Staff"})
+                        {p.name}
                       </option>
                     ))}
                   </select>

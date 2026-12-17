@@ -786,8 +786,17 @@
 .cardIcons {
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin-top: 2px;
+  gap: 16px;
+  margin-top: 0;
+}
+.cardIconsWrap { display: flex; align-items: center; }
+.cardBottomFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 2px;
 }
 .iconBtn {
   width: 34px;
@@ -935,15 +944,16 @@
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 700;
   color: #334155;
-  margin-top: auto;
+  margin-left: auto;
+  white-space: nowrap;
 }
 
 @media (max-width: 767px) {
   .leadList { gap: 9px; }
-  .leadCard { padding: 10px; gap: 6px; border-radius: 14px; }
+  .leadCard { padding: 10px; gap: 7px; border-radius: 14px; }
   .leadCardMain { grid-template-columns: minmax(0, 6fr) minmax(0, 4fr); gap: 7px; }
   .leadCardLeft { padding-right: 7px; gap: 5px; }
   .leadIdentity { gap: 6px; }
@@ -957,9 +967,9 @@
   .leadMetaList { gap: 3px; }
   .leadMetaItem { font-size: 0.69rem; gap: 4px; }
   .leadMetaIc { width: 12px; height: 12px; }
-  .cardIcons { gap: 10px; margin-top: 2px; }
-  .iconBtn { width: 27px; height: 27px; }
-  .iconBtn svg { width: 13px; height: 13px; }
+  .cardIcons { gap: 15px; margin-top: 0; }
+  .iconBtn { width: 29px; height: 29px; }
+  .iconBtn svg { width: 14px; height: 14px; }
   .leadCardRight { gap: 5px; }
   .bookingBoxLeft { padding: 5px 5px; gap: 3px; }
   .bookingBoxIc { width: 11px; height: 11px; }
@@ -968,9 +978,10 @@
   .bookingBoxCount { padding: 4px 4px; min-width: 28px; }
   .countSmall { font-size: 0.5rem; }
   .countBig { font-size: 0.78rem; }
-  .mobileFuPill { font-size: 0.61rem; padding: 4px 6px; gap: 4px; line-height: 1.22; border-radius: 8px; }
+  .mobileFuPill { font-size: 0.64rem; padding: 4px 7px; gap: 4px; line-height: 1.15; border-radius: 8px; white-space: nowrap; overflow: hidden; }
+  .mobileFuPill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mobileFuPill svg { width: 11px; height: 11px; flex-shrink: 0; }
-  .cardAssignee { font-size: 0.62rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cardAssignee { font-size: 0.63rem; max-width: 145px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 /* Desktop / tablet (>= 768px): 2-column grid matching Screenshot 2 */
@@ -981,9 +992,10 @@
     grid-template-columns: repeat(2, 1fr);
     gap: 14px;
   }
-  .leadCard { padding: 15px 16px 13px; gap: 12px; }
-  .leadCardMain { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+  .leadCard { padding: 15px 16px 13px; gap: 9px; }
+  .leadCardMain { order: 1; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
   .leadCardLeft { padding-right: 0; border-right: 0; }
+  .cardBottomFoot { order: 2; justify-content: space-between; padding-top: 2px; }
   .leadCardRight { align-items: flex-end; min-width: 185px; }
   .bookingBox { width: 100%; }
   .statusPillMobile { display: none; }
@@ -991,6 +1003,7 @@
   .leadBookingLineDesktop { display: flex; }
   .mobileFuPill { display: none; }
   .cardFuBar {
+    order: 3;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1337,43 +1350,58 @@
   align-items: center;
   gap: 8px;
 }
-.fuDuePill {
+.fuDateVal {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
+  padding: 5px 11px;
   border-radius: 9px;
   font-size: 0.8rem;
-  font-weight: 600;
-  border: 1px solid;
-}
-.fuDuePillAmber { background: #ffedd5; border-color: #fdba74; color: #9a3412; }
-.fuDuePillAmber strong { color: #c2410c; font-weight: 800; }
-.fuDuePillOver { background: #fee2e2; border-color: #fca5a5; color: #dc2626; }
-.fuDuePillNone { background: #f1f5f9; border-color: #cbd5e1; color: #475569; }
-
-.changeDateBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 9px;
-  border: 1px solid #fdba74;
-  background: #fff7ed;
-  color: #1d4ed8;
   font-weight: 700;
-  font-size: 0.8rem;
-  cursor: pointer;
-  font-family: inherit;
+  color: #09223d;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
 }
-.changeDateBtn:hover { background: #ffedd5; }
+.fuDateValSet {
+  background: #ffedd5;
+  border-color: #fdba74;
+  color: #9a3412;
+}
+.calIconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid #93c5fd;
+  background: #eff6ff;
+  color: #1d4ed8;
+  cursor: pointer;
+  padding: 0;
+  font-family: inherit;
+  transition: background 0.15s, border-color 0.15s;
+}
+.calIconBtn:hover:not(:disabled) { background: #dbeafe; }
+.calIconBtnActive { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.calIconBtn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 @media (max-width: 600px) {
   .statusBar { gap: 6px 8px; }
   .statusBarLbl { font-size: 0.72rem; }
   .statusDropBtn { font-size: 0.72rem; padding: 5px 9px; }
-  .fuDuePill { font-size: 0.7rem; padding: 5px 9px; }
-  .changeDateBtn { font-size: 0.7rem; padding: 5px 9px; }
+  .fuDateVal { font-size: 0.72rem; padding: 4px 9px; }
+  .calIconBtn { width: 29px; height: 29px; }
+  .fuDueGroup :global(.bk-cal-panel) {
+    position: fixed;
+    top: 50%;
+    left: 50% !important;
+    right: auto !important;
+    transform: translate(-50%, -50%);
+    width: min(300px, calc(100vw - 28px));
+    max-width: calc(100vw - 28px);
+    box-shadow: 0 20px 50px rgba(5, 24, 41, 0.35);
+    z-index: 10000;
+  }
   .assignRow { font-size: 0.78rem; gap: 7px; margin-bottom: 10px; }
   .assignSel { font-size: 0.78rem !important; }
 }
