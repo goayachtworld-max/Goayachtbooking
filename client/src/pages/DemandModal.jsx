@@ -5,6 +5,7 @@ import { getEmployeesForBookingAPI } from "../services/operations/employeeAPI";
 import { getAllYachtsDetailsAPI } from "../services/operations/yautAPI";
 import { apiConnector } from "../services/apiConnector";
 import { demand as demandApi } from "../services/apis";
+import { updateDemandAPI } from "../services/operations/demandAPI";
 import BookingDatePicker from "../components/BookingDatePicker";
 import toast from "react-hot-toast";
 
@@ -168,36 +169,61 @@ function ClockTimePicker({ value, onConfirm, onCancel }) {
   };
 
   return (
-    <div style={{ background: "#fff", borderRadius: 14, border: "1.5px solid #e2e8f0", boxShadow: "0 8px 28px rgba(5,24,41,0.14)", overflow: "hidden" }}>
-      <div style={{ background: "#0a2d4a", padding: "8px 16px", color: "#c9a84c", fontSize: "0.65rem", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.1em" }}>
-        Select Time
+    <div style={{ background: "#fff", borderRadius: 14, border: "1.5px solid #e2e8f0", boxShadow: "0 8px 28px rgba(5,24,41,0.14)", overflow: "hidden", width: "100%", maxWidth: "100%" }}>
+      <div style={{ background: "#0a2d4a", padding: "8px 14px", color: "#c9a84c", fontSize: "0.65rem", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.1em", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <span>Select Time</span>
+        {mode === "clock" && (
+          <span style={{ color: "#94a3b8", fontWeight: 600, fontSize: "0.62rem", letterSpacing: "0.06em" }}>
+            {phase === "hour" ? "Choose Hour" : "Choose Minute"}
+          </span>
+        )}
       </div>
       {mode === "clock" ? (
-        <div style={{ display: "flex", alignItems: "stretch" }}>
-          <div style={{ padding: "16px 14px 8px", minWidth: 148, display: "flex", flexDirection: "column", justifyContent: "center", gap: 12 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <button onClick={() => setPhase("hour")} style={{ width: 64, padding: "8px 0", borderRadius: 8, border: "none", background: phase === "hour" ? "#dbeafe" : "#f1f5f9", color: phase === "hour" ? "#0a2d4a" : "#64748b", fontSize: "2rem", fontWeight: 800, cursor: "pointer", textAlign: "center" }}>
+        <div>
+          {/* Digital display + AM/PM bar (mobile-friendly, no horizontal overflow) */}
+          <div style={{ padding: "10px 14px", background: "#f8fafc", borderBottom: "1px solid #e2e8f0", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+              <button
+                type="button"
+                onClick={() => setPhase("hour")}
+                style={{ width: 52, padding: "5px 0", borderRadius: 8, border: `1.5px solid ${phase === "hour" ? "#0a2d4a" : "#e2e8f0"}`, background: phase === "hour" ? "#0a2d4a" : "#fff", color: phase === "hour" ? "#c9a84c" : "#475569", fontSize: "1.45rem", lineHeight: 1.15, fontWeight: 800, cursor: "pointer", textAlign: "center" }}
+              >
                 {String(hour).padStart(2, "0")}
               </button>
-              <span style={{ fontSize: "2rem", fontWeight: 800, color: "#0a2d4a" }}>:</span>
-              <button onClick={() => setPhase("minute")} style={{ width: 64, padding: "8px 0", borderRadius: 8, border: "none", background: phase === "minute" ? "#dbeafe" : "#f1f5f9", color: phase === "minute" ? "#0a2d4a" : "#64748b", fontSize: "2rem", fontWeight: 800, cursor: "pointer", textAlign: "center" }}>
+              <span style={{ fontSize: "1.45rem", fontWeight: 800, color: "#0a2d4a", lineHeight: 1 }}>:</span>
+              <button
+                type="button"
+                onClick={() => setPhase("minute")}
+                style={{ width: 52, padding: "5px 0", borderRadius: 8, border: `1.5px solid ${phase === "minute" ? "#0a2d4a" : "#e2e8f0"}`, background: phase === "minute" ? "#0a2d4a" : "#fff", color: phase === "minute" ? "#c9a84c" : "#475569", fontSize: "1.45rem", lineHeight: 1.15, fontWeight: 800, cursor: "pointer", textAlign: "center" }}
+              >
                 {String(minute).padStart(2, "0")}
               </button>
             </div>
-            <div style={{ display: "flex", gap: 6 }}>
+            <div style={{ display: "flex", borderRadius: 8, border: "1.5px solid #cbd5e1", overflow: "hidden", background: "#fff" }}>
               {["AM", "PM"].map((ap) => (
-                <button key={ap} onClick={() => setAmpm(ap)} style={{ flex: 1, padding: "7px 0", borderRadius: 8, border: `1.5px solid ${ampm === ap ? "#0a2d4a" : "#e2e8f0"}`, background: ampm === ap ? "#0a2d4a" : "#fff", color: ampm === ap ? "#c9a84c" : "#475569", fontWeight: 700, fontSize: "0.82rem", cursor: "pointer" }}>
+                <button
+                  key={ap}
+                  type="button"
+                  onClick={() => setAmpm(ap)}
+                  style={{ padding: "7px 12px", border: "none", background: ampm === ap ? "#0a2d4a" : "transparent", color: ampm === ap ? "#c9a84c" : "#475569", fontWeight: 800, fontSize: "0.78rem", cursor: "pointer" }}
+                >
                   {ap}
                 </button>
               ))}
             </div>
           </div>
-          <div style={{ flex: 1, padding: "10px 10px 0", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <svg width="200" height="200" style={{ cursor: "pointer", overflow: "visible" }} onClick={handleSvgClick}>
-              <circle cx={CX} cy={CY} r={96} fill="#f1f5f9" />
+
+          {/* Centered responsive analog clock dial */}
+          <div style={{ padding: "12px 12px 4px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <svg
+              viewBox="0 0 200 200"
+              style={{ width: "100%", maxWidth: 192, height: "auto", display: "block", cursor: "pointer", touchAction: "manipulation", userSelect: "none" }}
+              onClick={handleSvgClick}
+            >
+              <circle cx={CX} cy={CY} r={96} fill="#f1f5f9" stroke="#e2e8f0" strokeWidth={1} />
               <line x1={CX} y1={CY} x2={hx} y2={hy} stroke="#0a2d4a" strokeWidth={2.5} strokeLinecap="round" />
-              <circle cx={CX} cy={CY} r={5} fill="#0a2d4a" />
-              <circle cx={hx} cy={hy} r={10} fill="#0a2d4a" />
+              <circle cx={CX} cy={CY} r={4.5} fill="#0a2d4a" />
+              <circle cx={hx} cy={hy} r={9} fill="#0a2d4a" />
               {items.map((num, i) => {
                 const a = (i / items.length) * 2 * Math.PI - Math.PI / 2;
                 const x = CX + R * Math.cos(a);
@@ -205,8 +231,8 @@ function ClockTimePicker({ value, onConfirm, onCancel }) {
                 const isSel = num === selected;
                 return (
                   <g key={num} onClick={(e) => { e.stopPropagation(); if (phase === "hour") { setHour(num); setTimeout(() => setPhase("minute"), 200); } else { setMinute(num); } }}>
-                    {isSel && <circle cx={x} cy={y} r={16} fill="#0a2d4a" />}
-                    <text x={x} y={y} textAnchor="middle" dominantBaseline="central" fill={isSel ? "#c9a84c" : "#374151"} fontSize={isSel ? 13 : 12} fontWeight={isSel ? 700 : 500}>
+                    {isSel && <circle cx={x} cy={y} r={15.5} fill="#0a2d4a" />}
+                    <text x={x} y={y} textAnchor="middle" dominantBaseline="central" fill={isSel ? "#c9a84c" : "#334155"} fontSize={isSel ? 13 : 12} fontWeight={isSel ? 700 : 600}>
                       {phase === "minute" && num === 0 ? "00" : num}
                     </text>
                   </g>
@@ -216,21 +242,21 @@ function ClockTimePicker({ value, onConfirm, onCancel }) {
           </div>
         </div>
       ) : (
-        <div style={{ padding: "20px 18px 8px" }}>
-          <input type="text" value={kbVal} onChange={(e) => setKbVal(e.target.value)} placeholder="07:30 AM" style={{ width: "100%", padding: "10px 14px", borderRadius: 10, border: "1.5px solid #cbd5e1", fontSize: "1.5rem", fontWeight: 700, color: "#0a2d4a", letterSpacing: 4, outline: "none", textAlign: "center", boxSizing: "border-box" }} autoFocus />
+        <div style={{ padding: "18px 16px 8px" }}>
+          <input type="text" value={kbVal} onChange={(e) => setKbVal(e.target.value)} placeholder="07:30 AM" style={{ width: "100%", padding: "10px 14px", borderRadius: 10, border: "1.5px solid #cbd5e1", fontSize: "1.35rem", fontWeight: 700, color: "#0a2d4a", letterSpacing: 3, outline: "none", textAlign: "center", boxSizing: "border-box" }} autoFocus />
           <p style={{ fontSize: "0.7rem", color: "#94a3b8", textAlign: "center", marginTop: 6, marginBottom: 0 }}>Format: HH:MM AM / PM</p>
         </div>
       )}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px 14px" }}>
-        <button onClick={() => setMode(mode === "clock" ? "keyboard" : "clock")} title={mode === "clock" ? "Type manually" : "Use clock"} style={{ width: 34, height: 34, borderRadius: 8, border: "1px solid #e2e8f0", background: "#f8fafc", color: "#64748b", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px 12px" }}>
+        <button type="button" onClick={() => setMode(mode === "clock" ? "keyboard" : "clock")} title={mode === "clock" ? "Type manually" : "Use clock"} style={{ width: 34, height: 34, borderRadius: 8, border: "1px solid #e2e8f0", background: "#f8fafc", color: "#64748b", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
           {mode === "clock"
             ? <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="7" y1="10" x2="7.01" y2="10"/><line x1="12" y1="10" x2="12.01" y2="10"/><line x1="17" y1="10" x2="17.01" y2="10"/><line x1="7" y1="14" x2="13" y2="14"/></svg>
             : <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           }
         </button>
         <div style={{ display: "flex", gap: 8 }}>
-          <button onClick={onCancel} style={{ padding: "7px 18px", borderRadius: 8, border: "1.5px solid #e2e8f0", background: "#fff", color: "#64748b", fontWeight: 700, fontSize: "0.83rem", cursor: "pointer" }}>CANCEL</button>
-          <button onClick={handleOK} style={{ padding: "7px 18px", borderRadius: 8, border: "none", background: "#0a2d4a", color: "#c9a84c", fontWeight: 700, fontSize: "0.83rem", cursor: "pointer" }}>OK</button>
+          <button type="button" onClick={onCancel} style={{ padding: "7px 14px", borderRadius: 8, border: "1.5px solid #e2e8f0", background: "#fff", color: "#64748b", fontWeight: 700, fontSize: "0.8rem", cursor: "pointer" }}>CANCEL</button>
+          <button type="button" onClick={handleOK} style={{ padding: "7px 16px", borderRadius: 8, border: "none", background: "#0a2d4a", color: "#c9a84c", fontWeight: 700, fontSize: "0.8rem", cursor: "pointer" }}>OK</button>
         </div>
       </div>
     </div>
@@ -240,35 +266,39 @@ function ClockTimePicker({ value, onConfirm, onCancel }) {
 /* ─────────────────────────────────────────
    DemandModal (main export)
    ───────────────────────────────────────── */
-export default function DemandModal({ user, onClose }) {
+export default function DemandModal({ user, demand: editDemand = null, onClose, onSaved }) {
   const token = localStorage.getItem("authToken");
+  const isEdit = Boolean(editDemand?._id);
+  const selfId = user?._id || user?.id || null;
+  const selfName = user?.name || "";
 
   /* Customer */
-  const [custName,   setCustName]   = useState("");
-  const [custId,     setCustId]     = useState(null);
+  const [custName,   setCustName]   = useState(editDemand?.customerName || editDemand?.customerId?.name || "");
+  const [custId,     setCustId]     = useState(editDemand?.customerId?._id || editDemand?.customerId || null);
   const [custSugg,   setCustSugg]   = useState([]);
   const [custLoad,   setCustLoad]   = useState(false);
   const custTimer = useRef(null);
 
-  /* Agent */
-  const [agentName,  setAgentName]  = useState("");
-  const [agentId,    setAgentId]    = useState(null);
+  /* Agent (defaults to logged-in user when creating a new demand) */
+  const [agentName,  setAgentName]  = useState(isEdit ? (editDemand?.agentName || editDemand?.agentId?.name || "") : selfName);
+  const [agentId,    setAgentId]    = useState(isEdit ? (editDemand?.agentId?._id || editDemand?.agentId || null) : selfId);
   const [agentAll,   setAgentAll]   = useState([]);
   const [agentSugg,  setAgentSugg]  = useState([]);
 
   /* Yacht */
-  const [yachtName,  setYachtName]  = useState("");
-  const [yachtId,    setYachtId]    = useState(null);
+  const [yachtName,  setYachtName]  = useState(editDemand?.yachtName || editDemand?.yachtId?.name || "");
+  const [yachtId,    setYachtId]    = useState(editDemand?.yachtId?._id || editDemand?.yachtId || null);
   const [yachtAll,   setYachtAll]   = useState([]);
   const [yachtSugg,  setYachtSugg]  = useState([]);
 
   /* Date & Time */
-  const [date,       setDate]       = useState("");
-  const [time24,     setTime24]     = useState("");
+  const [date,       setDate]       = useState(editDemand?.date ? String(editDemand.date).slice(0, 10) : "");
+  const [time24,     setTime24]     = useState(editDemand?.time || "");
   const [showClock,  setShowClock]  = useState(false);
 
-  /* Notes */
-  const [notes,      setNotes]      = useState("");
+  /* Notes & Status */
+  const [notes,      setNotes]      = useState(editDemand?.notes || "");
+  const [status,     setStatus]     = useState(editDemand?.status || "pending");
 
   /* Validation highlight */
   const [showErrors, setShowErrors] = useState(false);
@@ -279,7 +309,17 @@ export default function DemandModal({ user, onClose }) {
   useEffect(() => {
     if (!token) return;
     getEmployeesForBookingAPI(token)
-      .then((res) => setAgentAll(res?.data?.employees || res?.data?.data || []))
+      .then((res) => {
+        const list = res?.data?.employees || res?.data?.data || [];
+        setAgentAll(list);
+        if (!isEdit && selfId) {
+          const match = list.find((a) => String(a._id) === String(selfId));
+          if (match) {
+            setAgentName((prev) => prev || match.name || "");
+            setAgentId((prev) => prev || match._id);
+          }
+        }
+      })
       .catch(() => {});
     getAllYachtsDetailsAPI(token)
       .then((res) => {
@@ -349,27 +389,36 @@ export default function DemandModal({ user, onClose }) {
     if (!time24) { toast.error("Time is required"); return; }
 
     setSaving(true);
+    const payload = {
+      customerName: custName.trim() || undefined,
+      customerId:   custId          || undefined,
+      agentName:    agentName.trim() || undefined,
+      agentId:      agentId          || undefined,
+      yachtName:    yachtName.trim() || undefined,
+      yachtId:      yachtId          || undefined,
+      date,
+      time: time24,
+      notes: notes.trim() || undefined,
+      ...(isEdit ? { status } : {}),
+    };
     try {
-      await apiConnector(
-        "POST",
-        demandApi.CREATE_DEMAND_API,
-        {
-          customerName: custName || undefined,
-          customerId:   custId   || undefined,
-          agentName:    agentName || undefined,
-          agentId:      agentId   || undefined,
-          yachtName:    yachtName || undefined,
-          yachtId:      yachtId   || undefined,
-          date,
-          time: time24,
-          notes: notes.trim() || undefined,
-        },
-        { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }
-      );
-      toast.success("Demand saved!");
+      if (isEdit) {
+        const res = await updateDemandAPI(editDemand._id, payload, token);
+        toast.success("Demand updated!");
+        onSaved?.(res?.data?.demand);
+      } else {
+        const res = await apiConnector(
+          "POST",
+          demandApi.CREATE_DEMAND_API,
+          payload,
+          { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }
+        );
+        toast.success("Demand saved!");
+        onSaved?.(res?.data?.demand);
+      }
       onClose();
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to save — backend endpoint needed");
+      toast.error(err?.response?.data?.message || "Failed to save demand");
     } finally {
       setSaving(false);
     }
@@ -388,8 +437,12 @@ export default function DemandModal({ user, onClose }) {
         {/* ── Header ── */}
         <div style={{ background: "linear-gradient(135deg,#051829,#0a2d4a)", padding: "16px 20px", borderRadius: "18px 18px 0 0", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div>
-            <div style={{ color: "#c9a84c", fontWeight: 800, fontSize: "1.05rem" }}>New Demand</div>
-            <div style={{ color: "#94a3b8", fontSize: "0.72rem", marginTop: 2 }}>Quick inquiry capture</div>
+            <div style={{ color: "#c9a84c", fontWeight: 800, fontSize: "1.05rem" }}>
+              {isEdit ? "Edit Demand" : "New Demand"}
+            </div>
+            <div style={{ color: "#94a3b8", fontSize: "0.72rem", marginTop: 2 }}>
+              {isEdit ? "Update inquiry details" : "Quick inquiry capture"}
+            </div>
           </div>
           <button onClick={onClose} style={{ width: 32, height: 32, borderRadius: "50%", border: "1.5px solid rgba(255,255,255,0.2)", background: "transparent", color: "#94a3b8", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}>✕</button>
         </div>
@@ -488,6 +541,42 @@ export default function DemandModal({ user, onClose }) {
             )}
           </div>
 
+          {/* Status (edit mode) */}
+          {isEdit && (
+            <div style={{ marginBottom: 14 }}>
+              <label style={S.label}>Status</label>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {[
+                  { value: "pending",   label: "Pending",   color: "#d97706" },
+                  { value: "completed", label: "Completed", color: "#16a34a" },
+                  { value: "confirmed", label: "Confirmed", color: "#2563eb" },
+                  { value: "cancelled", label: "Cancelled", color: "#dc2626" },
+                ].map((opt) => {
+                  const active = status === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setStatus(opt.value)}
+                      style={{
+                        padding: "6px 12px",
+                        borderRadius: 99,
+                        border: `1.5px solid ${active ? opt.color : "#e2e8f0"}`,
+                        background: active ? opt.color : "#fff",
+                        color: active ? "#fff" : "#475569",
+                        fontSize: "0.76rem",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Notes */}
           <div style={{ marginBottom: 16 }}>
             <label style={S.label}>Notes</label>
@@ -513,7 +602,7 @@ export default function DemandModal({ user, onClose }) {
           >
             {saving
               ? <><div style={{ width: 15, height: 15, border: "2px solid rgba(255,255,255,0.3)", borderTopColor: "#fff", borderRadius: "50%", animation: "dm-spin 0.7s linear infinite" }} /> Saving…</>
-              : "Save Demand"}
+              : (isEdit ? "Update Demand" : "Save Demand")}
           </button>
         </div>
       </div>

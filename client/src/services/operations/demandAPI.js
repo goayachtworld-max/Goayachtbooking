@@ -23,3 +23,26 @@ export const updateDemandStatusAPI = async (demandId, status, token) => {
     }
   );
 };
+
+export const updateDemandAPI = async (demandId, payload, token) => {
+  return apiConnector(
+    "PUT",
+    `${demand.UPDATE_DEMAND_API}/${demandId}`,
+    payload,
+    {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    }
+  );
+};
+
+export const deleteDemandAPI = async (demandId, token) => {
+  return apiConnector(
+    "DELETE",
+    `${demand.DELETE_DEMAND_API}/${demandId}`,
+    null,
+    {
+      Authorization: `Bearer ${token}`,
+    }
+  );
+};

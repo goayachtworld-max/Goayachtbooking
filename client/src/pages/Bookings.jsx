@@ -7,11 +7,11 @@ import { socket } from "../socket";
 import { getEmployeesForBookingAPI } from "../services/operations/employeeAPI";
 import { createTransactionAndUpdateBooking } from "../services/operations/transactionAPI";
 import { FiSliders } from "react-icons/fi";
-import { Eye, Copy, Phone, GlassWater, Bell, Pencil, Star } from "lucide-react";
+import { Eye, Copy, Phone, GlassWater, Bell, Pencil, Star, Check, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import DemandModal from "./DemandModal";
 import WhatsAppBanner from "../components/WhatsAppBanner";
-import { getDemandsAPI, updateDemandStatusAPI } from "../services/operations/demandAPI";
+import { getDemandsAPI, updateDemandStatusAPI, deleteDemandAPI } from "../services/operations/demandAPI";
 
 import "bootstrap/dist/css/bootstrap.min.css";
 import "./Bookings.css";
@@ -116,9 +116,11 @@ function Bookings({ user }) {
   const [isMobile, setIsMobile] = useState(window.innerWidth < 550);
   const [showFilters, setShowFilters] = useState(false);
   const [showDemandModal, setShowDemandModal] = useState(false);
+  const [editingDemand, setEditingDemand]     = useState(null);
+  const [demandBusyId, setDemandBusyId]       = useState(null);
 
   // ── Demands ──
-  const [activeView, setActiveView]     = useState("bookings"); // "bookings" | "demands"
+  const [activeView, setActiveView]     = useState(location.state?.openTab === "demands" ? "demands" : "bookings"); // "bookings" | "demands"
   const [demands, setDemands]           = useState([]);
   const [demandsLoading, setDemandsLoading] = useState(false);
   const [demandStatusFilter, setDemandStatusFilter] = useState(""); // "" | "pending" | "confirmed" | "completed" | "cancelled"
@@ -378,6 +380,44 @@ function Bookings({ user }) {
   useEffect(() => {
     if (activeView === "demands") fetchDemands();
   }, [activeView]);
+
+  // Honor openTab navigation state (e.g. from Dashboard "View all" Demands)
+  useEffect(() => {
+    if (location.state?.openTab === "demands") {
+      setActiveView("demands");
+    }
+  }, [location.state?.openTab]);
+
+  const handleCompleteDemand = async (d) => {
+    if (demandBusyId === d._id) return;
+    setDemandBusyId(d._id);
+    const token = localStorage.getItem("authToken");
+    try {
+      const res = await updateDemandStatusAPI(d._id, "completed", token);
+      const updated = res?.data?.demand;
+      setDemands((prev) => prev.map((x) => (x._id === d._id ? (updated || { ...x, status: "completed" }) : x)));
+      toast.success("Demand marked as complete");
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to update status");
+    } finally {
+      setDemandBusyId(null);
+    }
+  };
+
+  const handleDeleteDemand = async (d) => {
+    if (demandBusyId === d._id) return;
+    setDemandBusyId(d._id);
+    const token = localStorage.getItem("authToken");
+    try {
+      await deleteDemandAPI(d._id, token);
+      setDemands((prev) => prev.filter((x) => x._id !== d._id));
+      toast.success("Demand deleted");
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to delete demand");
+    } finally {
+      setDemandBusyId(null);
+    }
+  };
 
   // ---------------- SYNC URL PARAMS ----------------
   useEffect(() => {
@@ -1631,222 +1671,229 @@ Goa Yacht World`;
       ))}
 
       {/* ── Demands View ── */}
-      {activeView === "demands" && (
-        <div>
-          {/* ── Demand Status Filter Pills ── */}
-          {!demandsLoading && demands.length > 0 && (
-            <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 14, flexWrap: "wrap" }}>
-              {[
-                { value: "",           label: "All",       color: "#64748b", activeBg: "#475569" },
-                { value: "pending",    label: "Pending",   color: "#d97706", activeBg: "#d97706" },
-                { value: "confirmed",  label: "Confirmed", color: "#16a34a", activeBg: "#16a34a" },
-                { value: "completed",  label: "Completed", color: "#2563eb", activeBg: "#2563eb" },
-                { value: "cancelled",  label: "Cancelled", color: "#dc2626", activeBg: "#dc2626" },
-              ].map(({ value, label, color, activeBg }) => {
-                const isActive = demandStatusFilter === value;
-                const count = value === "" ? demands.length : demands.filter(d => d.status === value).length;
-                return (
-                  <button
-                    key={value}
-                    onClick={() => setDemandStatusFilter(value)}
-                    style={{
-                      display: "flex", alignItems: "center", gap: 5,
-                      padding: "5px 12px", borderRadius: 99,
-                      border: `1.5px solid ${isActive ? activeBg : "#e2e8f0"}`,
-                      background: isActive ? activeBg : "#fff",
-                      color: isActive ? "#fff" : color,
-                      fontWeight: 700, fontSize: "0.76rem",
-                      cursor: "pointer", transition: "all 0.15s",
-                    }}
-                  >
-                    {value && (
-                      <span style={{ width: 7, height: 7, borderRadius: "50%", background: isActive ? "rgba(255,255,255,0.85)" : color, flexShrink: 0 }} />
+      {activeView === "demands" && (() => {
+        const pendingDemands   = demands.filter((d) => d.status === "pending" || d.status === "confirmed");
+        const completedDemands = demands.filter((d) => d.status === "completed");
+        const cancelledDemands = demands.filter((d) => d.status === "cancelled");
+        const canEditDemand    = user?.type === "admin" || user?.type === "backdesk";
+        const canDeleteDemand  = user?.type === "admin";
+
+        const fmt12 = (t) => {
+          if (!t) return "";
+          const [h, m] = t.split(":").map(Number);
+          const ap = h < 12 ? "AM" : "PM";
+          const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+          return `${h12}:${String(m).padStart(2, "0")} ${ap}`;
+        };
+
+        const filterPills = [
+          { value: "",          label: "All",       color: "#475569", activeBg: "#0a2d4a", count: demands.length },
+          { value: "pending",   label: "Pending",   color: "#d97706", activeBg: "#d97706", count: pendingDemands.length },
+          { value: "completed", label: "Completed", color: "#16a34a", activeBg: "#16a34a", count: completedDemands.length },
+          ...(cancelledDemands.length > 0 || demandStatusFilter === "cancelled"
+            ? [{ value: "cancelled", label: "Cancelled", color: "#dc2626", activeBg: "#dc2626", count: cancelledDemands.length }]
+            : []),
+        ];
+
+        const renderDemandCard = (d) => {
+          const isPending   = d.status === "pending" || d.status === "confirmed";
+          const statusColor = d.status === "pending" ? "#d97706" : d.status === "confirmed" ? "#2563eb" : d.status === "completed" ? "#16a34a" : "#dc2626";
+          const statusBg    = d.status === "pending" ? "#fef3c7" : d.status === "confirmed" ? "#dbeafe" : d.status === "completed" ? "#d1fae5" : "#fee2e2";
+          const dateStr     = formatBookingDate(d.date);
+          const busy        = demandBusyId === d._id;
+
+          return (
+            <div key={d._id} className="col-lg-4 col-md-6 mb-3">
+              <div style={{ background: "#fff", borderRadius: 12, borderLeft: `3px solid ${statusColor}`, boxShadow: "0 1px 8px rgba(5,24,41,0.08)", padding: "14px 16px", height: "100%", display: "flex", flexDirection: "column", gap: 8 }}>
+
+                {/* Header row */}
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: "0.92rem", color: "#0a2d4a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      {d.customerName || d.customerId?.name || "—"}
+                    </div>
+                    {(d.agentName || d.agentId?.name) && (
+                      <div style={{ fontSize: "0.72rem", color: "#64748b", marginTop: 2 }}>
+                        via {d.agentName || d.agentId?.name}
+                      </div>
                     )}
-                    {label}
-                    <span style={{
-                      background: isActive ? "rgba(255,255,255,0.25)" : "#f1f5f9",
-                      color: isActive ? "#fff" : "#64748b",
-                      borderRadius: 99, padding: "0 6px",
-                      fontSize: "0.68rem", fontWeight: 800,
-                    }}>{count}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {demandsLoading ? (
-            <div className="row">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="col-lg-4 col-md-6 mb-3">
-                  <div style={{ background: "#fff", borderRadius: 12, borderLeft: "3px solid #e2e8f0", boxShadow: "0 1px 6px rgba(5,24,41,0.06)", padding: 16 }}>
-                    <div className="bk-skel-line" style={{ width: "55%", height: 13, marginBottom: 8 }} />
-                    <div className="bk-skel-line" style={{ width: "80%", height: 11, marginBottom: 6 }} />
-                    <div className="bk-skel-line" style={{ width: "60%", height: 11, marginBottom: 6 }} />
-                    <div className="bk-skel-line" style={{ width: "40%", height: 11 }} />
                   </div>
+                  <span style={{ fontSize: "0.65rem", fontWeight: 700, padding: "3px 9px", borderRadius: 99, background: statusBg, color: statusColor, border: `1px solid ${statusColor}30`, textTransform: "capitalize", flexShrink: 0, marginLeft: 8 }}>
+                    {d.status}
+                  </span>
                 </div>
-              ))}
-            </div>
-          ) : demands.length === 0 ? (
-            <div className="text-center py-5 text-muted">
-              <div style={{ fontSize: "2.5rem" }}>💬</div>
-              <p className="mt-2 mb-1 fw-semibold">No demands yet</p>
-              <small>Tap the D button to capture a new inquiry</small>
-            </div>
-          ) : (
-            <div className="row">
-              {demands.filter(d => demandStatusFilter === "" || d.status === demandStatusFilter).length === 0 ? (
-                <div className="col-12 text-center py-5 text-muted">
-                  <div style={{ fontSize: "2rem" }}>🔍</div>
-                  <p className="mt-2 mb-1 fw-semibold">No {demandStatusFilter || "matching"} demands</p>
-                  <button
-                    onClick={() => setDemandStatusFilter("")}
-                    style={{ marginTop: 8, padding: "5px 16px", borderRadius: 99, border: "1.5px solid #e2e8f0", background: "#fff", color: "#64748b", fontWeight: 600, fontSize: "0.8rem", cursor: "pointer" }}
-                  >Show all</button>
+
+                {/* Details */}
+                <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  {(d.yachtName || d.yachtId?.name) && (
+                    <div style={{ fontSize: "0.78rem", color: "#475569", display: "flex", alignItems: "center", gap: 6 }}>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2"><path d="M3 17l3-8 5 5 5-8 3 8"/><path d="M3 20h18"/></svg>
+                      {d.yachtName || d.yachtId?.name}
+                    </div>
+                  )}
+                  <div style={{ fontSize: "0.78rem", color: "#475569", display: "flex", alignItems: "center", gap: 6 }}>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                    {dateStr}
+                    {d.time && <><span style={{ color: "#cbd5e1" }}>·</span>{fmt12(d.time)}</>}
+                  </div>
+                  {d.notes && (
+                    <div style={{ fontSize: "0.73rem", color: "#64748b", fontStyle: "italic", borderTop: "1px solid #f1f5f9", paddingTop: 6, lineHeight: 1.4, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+                      {d.notes}
+                    </div>
+                  )}
                 </div>
-              ) : null}
-              {demands.filter(d => demandStatusFilter === "" || d.status === demandStatusFilter).map((d) => {
-                const statusColor = d.status === "pending" ? "#d97706" : d.status === "confirmed" ? "#198754" : d.status === "completed" ? "#2563eb" : "#dc2626";
-                const statusBg   = d.status === "pending" ? "#fef3c7" : d.status === "confirmed" ? "#d1fae5" : d.status === "completed" ? "#dbeafe" : "#fee2e2";
-                const dateStr    = formatBookingDate(d.date);
-                const fmt12 = (t) => {
-                  if (!t) return "";
-                  const [h, m] = t.split(":").map(Number);
-                  const ap = h < 12 ? "AM" : "PM";
-                  const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
-                  return `${h12}:${String(m).padStart(2, "0")} ${ap}`;
-                };
-                return (
-                  <div key={d._id} className="col-lg-4 col-md-6 mb-3">
-                    <div style={{ background: "#fff", borderRadius: 12, borderLeft: `3px solid ${statusColor}`, boxShadow: "0 1px 8px rgba(5,24,41,0.08)", padding: "14px 16px", height: "100%", display: "flex", flexDirection: "column", gap: 8 }}>
 
-                      {/* Header row */}
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: 700, fontSize: "0.92rem", color: "#0a2d4a", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                            {d.customerName || d.customerId?.name || "—"}
-                          </div>
-                          {(d.agentName || d.agentId?.name) && (
-                            <div style={{ fontSize: "0.72rem", color: "#64748b", marginTop: 2 }}>
-                              via {d.agentName || d.agentId?.name}
-                            </div>
-                          )}
-                        </div>
-                        <span style={{ fontSize: "0.65rem", fontWeight: 700, padding: "3px 9px", borderRadius: 99, background: statusBg, color: statusColor, border: `1px solid ${statusColor}30`, textTransform: "capitalize", flexShrink: 0, marginLeft: 8 }}>
-                          {d.status}
-                        </span>
-                      </div>
+                {/* Action row */}
+                {(canEditDemand || canDeleteDemand) && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: "auto", paddingTop: 8, borderTop: "1px solid #f1f5f9" }}>
+                    {isPending && canEditDemand && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleCompleteDemand(d)}
+                        style={{ flex: 1, padding: "6px 8px", borderRadius: 8, border: "1.5px solid #16a34a", background: "#f0fdf4", color: "#15803d", fontSize: "0.73rem", fontWeight: 700, cursor: busy ? "not-allowed" : "pointer", opacity: busy ? 0.6 : 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 4, whiteSpace: "nowrap" }}
+                      >
+                        <Check size={13} strokeWidth={2.5} />
+                        Mark Complete
+                      </button>
+                    )}
+                    {canEditDemand && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => { setEditingDemand(d); setShowDemandModal(true); }}
+                        style={{ ...(isPending ? {} : { flex: 1 }), padding: "6px 10px", borderRadius: 8, border: "1.5px solid #cbd5e1", background: "#fff", color: "#0a2d4a", fontSize: "0.73rem", fontWeight: 700, cursor: busy ? "not-allowed" : "pointer", opacity: busy ? 0.6 : 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 4, whiteSpace: "nowrap" }}
+                        title="Edit demand"
+                      >
+                        <Pencil size={12} strokeWidth={2.2} />
+                        Edit
+                      </button>
+                    )}
+                    {canDeleteDemand && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleDeleteDemand(d)}
+                        style={{ ...(isPending ? {} : { flex: 1 }), padding: "6px 10px", borderRadius: 8, border: "1.5px solid #fecaca", background: "#fef2f2", color: "#dc2626", fontSize: "0.73rem", fontWeight: 700, cursor: busy ? "not-allowed" : "pointer", opacity: busy ? 0.6 : 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 4, whiteSpace: "nowrap" }}
+                        title="Delete demand"
+                      >
+                        <Trash2 size={12} strokeWidth={2.2} />
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        };
 
-                      {/* Details */}
-                      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                        {(d.yachtName || d.yachtId?.name) && (
-                          <div style={{ fontSize: "0.78rem", color: "#475569", display: "flex", alignItems: "center", gap: 6 }}>
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2"><path d="M3 17l3-8 5 5 5-8 3 8"/><path d="M3 20h18"/></svg>
-                            {d.yachtName || d.yachtId?.name}
-                          </div>
-                        )}
-                        <div style={{ fontSize: "0.78rem", color: "#475569", display: "flex", alignItems: "center", gap: 6 }}>
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                          {dateStr}
-                          {d.time && <><span style={{ color: "#cbd5e1" }}>·</span>{fmt12(d.time)}</>}
-                        </div>
-                        {d.notes && (
-                          <div style={{ fontSize: "0.73rem", color: "#64748b", fontStyle: "italic", borderTop: "1px solid #f1f5f9", paddingTop: 6, lineHeight: 1.4, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
-                            {d.notes}
-                          </div>
-                        )}
-                      </div>
+        const renderSection = (title, accentColor, list, emptyText) => (
+          <div style={{ marginBottom: 22 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
+              <span style={{ width: 9, height: 9, borderRadius: "50%", background: accentColor, flexShrink: 0 }} />
+              <span style={{ fontSize: "0.82rem", fontWeight: 800, color: "#0a2d4a", letterSpacing: "0.02em", textTransform: "uppercase" }}>
+                {title}
+              </span>
+              <span style={{ background: "#f1f5f9", color: "#475569", borderRadius: 99, padding: "1px 8px", fontSize: "0.7rem", fontWeight: 800 }}>
+                {list.length}
+              </span>
+              <div style={{ flex: 1, height: 1, background: "#e2e8f0" }} />
+            </div>
 
-                      {/* Action row — only for pending demands */}
-                      {d.status === "pending" && (user?.type === "admin" || user?.type === "backdesk") && (
-                        <div style={{ display: "flex", gap: 6, marginTop: "auto", paddingTop: 6 }}>
-                          <button
-                            onClick={async (e) => {
-                              e.currentTarget.disabled = true;
-                              const token = localStorage.getItem("authToken");
-                              try {
-                                await updateDemandStatusAPI(d._id, "confirmed", token);
-                                setDemands((prev) => prev.map((x) => x._id === d._id ? { ...x, status: "confirmed" } : x));
-                                toast.success("Demand confirmed");
-                              } catch (err) {
-                                toast.error(err?.response?.data?.message || "Failed to update status");
-                                e.currentTarget.disabled = false;
-                              }
-                            }}
-                            style={{ flex: 1, padding: "6px 0", borderRadius: 8, border: "1.5px solid #198754", background: "#fff", color: "#198754", fontSize: "0.74rem", fontWeight: 700, cursor: "pointer" }}
-                          >
-                            Confirm
-                          </button>
-                          <button
-                            onClick={async (e) => {
-                              e.currentTarget.disabled = true;
-                              const token = localStorage.getItem("authToken");
-                              try {
-                                await updateDemandStatusAPI(d._id, "cancelled", token);
-                                setDemands((prev) => prev.map((x) => x._id === d._id ? { ...x, status: "cancelled" } : x));
-                                toast.success("Demand cancelled");
-                              } catch (err) {
-                                toast.error(err?.response?.data?.message || "Failed to update status");
-                                e.currentTarget.disabled = false;
-                              }
-                            }}
-                            style={{ flex: 1, padding: "6px 0", borderRadius: 8, border: "1.5px solid #fee2e2", background: "#fff", color: "#dc2626", fontSize: "0.74rem", fontWeight: 700, cursor: "pointer" }}
-                          >
-                            Cancel
-                          </button>
-                        </div>
+            {list.length === 0 ? (
+              <div style={{ background: "#f8fafc", border: "1px dashed #cbd5e1", borderRadius: 12, padding: "18px 16px", textAlign: "center", color: "#94a3b8", fontSize: "0.82rem", fontWeight: 600 }}>
+                {emptyText}
+              </div>
+            ) : (
+              <div className="row">
+                {list.map(renderDemandCard)}
+              </div>
+            )}
+          </div>
+        );
+
+        return (
+          <div>
+            {/* ── Demand Status Filter Pills ── */}
+            {!demandsLoading && demands.length > 0 && (
+              <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 16, flexWrap: "wrap" }}>
+                {filterPills.map(({ value, label, color, activeBg, count }) => {
+                  const isActive = demandStatusFilter === value;
+                  return (
+                    <button
+                      key={value || "all"}
+                      onClick={() => setDemandStatusFilter(value)}
+                      style={{
+                        display: "flex", alignItems: "center", gap: 5,
+                        padding: "5px 12px", borderRadius: 99,
+                        border: `1.5px solid ${isActive ? activeBg : "#e2e8f0"}`,
+                        background: isActive ? activeBg : "#fff",
+                        color: isActive ? "#fff" : color,
+                        fontWeight: 700, fontSize: "0.76rem",
+                        cursor: "pointer", transition: "all 0.15s",
+                      }}
+                    >
+                      {value && (
+                        <span style={{ width: 7, height: 7, borderRadius: "50%", background: isActive ? "rgba(255,255,255,0.85)" : color, flexShrink: 0 }} />
                       )}
-                      {d.status === "confirmed" && (user?.type === "admin" || user?.type === "backdesk") && (
-                        <div style={{ display: "flex", gap: 6, marginTop: "auto", paddingTop: 6 }}>
-                          <button
-                            onClick={async (e) => {
-                              e.currentTarget.disabled = true;
-                              const token = localStorage.getItem("authToken");
-                              try {
-                                await updateDemandStatusAPI(d._id, "completed", token);
-                                setDemands((prev) => prev.map((x) => x._id === d._id ? { ...x, status: "completed" } : x));
-                                toast.success("Demand completed");
-                              } catch (err) {
-                                toast.error(err?.response?.data?.message || "Failed to update status");
-                                e.currentTarget.disabled = false;
-                              }
-                            }}
-                            style={{ flex: 1, padding: "6px 0", borderRadius: 8, border: "1.5px solid #2563eb", background: "#fff", color: "#2563eb", fontSize: "0.74rem", fontWeight: 700, cursor: "pointer" }}
-                          >
-                            Complete
-                          </button>
-                          <button
-                            onClick={async (e) => {
-                              e.currentTarget.disabled = true;
-                              const token = localStorage.getItem("authToken");
-                              try {
-                                await updateDemandStatusAPI(d._id, "cancelled", token);
-                                setDemands((prev) => prev.map((x) => x._id === d._id ? { ...x, status: "cancelled" } : x));
-                                toast.success("Demand cancelled");
-                              } catch (err) {
-                                toast.error(err?.response?.data?.message || "Failed to update status");
-                                e.currentTarget.disabled = false;
-                              }
-                            }}
-                            style={{ flex: 1, padding: "6px 0", borderRadius: 8, border: "1.5px solid #fee2e2", background: "#fff", color: "#dc2626", fontSize: "0.74rem", fontWeight: 700, cursor: "pointer" }}
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      )}
+                      {label}
+                      <span style={{
+                        background: isActive ? "rgba(255,255,255,0.25)" : "#f1f5f9",
+                        color: isActive ? "#fff" : "#64748b",
+                        borderRadius: 99, padding: "0 6px",
+                        fontSize: "0.68rem", fontWeight: 800,
+                      }}>{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {demandsLoading ? (
+              <div className="row">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="col-lg-4 col-md-6 mb-3">
+                    <div style={{ background: "#fff", borderRadius: 12, borderLeft: "3px solid #e2e8f0", boxShadow: "0 1px 6px rgba(5,24,41,0.06)", padding: 16 }}>
+                      <div className="bk-skel-line" style={{ width: "55%", height: 13, marginBottom: 8 }} />
+                      <div className="bk-skel-line" style={{ width: "80%", height: 11, marginBottom: 6 }} />
+                      <div className="bk-skel-line" style={{ width: "60%", height: 11, marginBottom: 6 }} />
+                      <div className="bk-skel-line" style={{ width: "40%", height: 11 }} />
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+                ))}
+              </div>
+            ) : demands.length === 0 ? (
+              <div className="text-center py-5 text-muted">
+                <div style={{ fontSize: "2.5rem" }}>💬</div>
+                <p className="mt-2 mb-1 fw-semibold">No demands yet</p>
+                <small>Tap the D button to capture a new inquiry</small>
+              </div>
+            ) : (
+              <>
+                {(demandStatusFilter === "" || demandStatusFilter === "pending") &&
+                  renderSection("Pending", "#d97706", pendingDemands, "No pending demands")}
+                {(demandStatusFilter === "" || demandStatusFilter === "completed") &&
+                  renderSection("Completed", "#16a34a", completedDemands, "No completed demands yet")}
+                {((demandStatusFilter === "" && cancelledDemands.length > 0) || demandStatusFilter === "cancelled") &&
+                  renderSection("Cancelled", "#dc2626", cancelledDemands, "No cancelled demands")}
+              </>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Demand Modal */}
       {showDemandModal && (
-        <DemandModal user={user} onClose={() => { setShowDemandModal(false); if (activeView === "demands") fetchDemands(); }} />
+        <DemandModal
+          user={user}
+          demand={editingDemand}
+          onClose={() => {
+            setShowDemandModal(false);
+            setEditingDemand(null);
+            if (activeView === "demands") fetchDemands();
+          }}
+        />
       )}
     </div>
   );

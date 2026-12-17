@@ -78,6 +78,8 @@ export const company = {
 export const demand = {
   CREATE_DEMAND_API: `${BASE_URL}/demands`,
   GET_DEMANDS_API:   `${BASE_URL}/demands`,
+  UPDATE_DEMAND_API: `${BASE_URL}/demands`,
+  DELETE_DEMAND_API: `${BASE_URL}/demands`,
 };
 
 // ── Customer self-service auth (public-facing site) ──────────────────────────

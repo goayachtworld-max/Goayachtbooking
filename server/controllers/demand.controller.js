@@ -122,7 +122,59 @@ export const updateDemandStatus = async (req, res, next) => {
             { _id: req.params.id, company: { $in: req.user.company } },
             { status },
             { new: true, runValidators: true }
-        );
+        )
+            .populate('customerId', 'name contact email')
+            .populate('agentId',   'name contact')
+            .populate('yachtId',   'name')
+            .populate('createdBy', 'name');
+
+        if (!demand) {
+            return res.status(404).json({ success: false, message: 'Demand not found' });
+        }
+
+        res.json({ success: true, demand });
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const updateDemand = async (req, res, next) => {
+    try {
+        const {
+            customerName,
+            customerId,
+            agentName,
+            agentId,
+            yachtName,
+            yachtId,
+            date,
+            time,
+            notes,
+            status,
+        } = req.body;
+
+        const updateFields = {
+            customerName: customerName || null,
+            customerId:   customerId   || null,
+            agentName:    agentName    || null,
+            agentId:      agentId      || null,
+            yachtName:    yachtName    || null,
+            yachtId:      yachtId      || null,
+            date,
+            time,
+            notes:        notes        || null,
+        };
+        if (status) updateFields.status = status;
+
+        const demand = await DemandModel.findOneAndUpdate(
+            { _id: req.params.id, company: { $in: req.user.company } },
+            updateFields,
+            { new: true, runValidators: true }
+        )
+            .populate('customerId', 'name contact email')
+            .populate('agentId',   'name contact')
+            .populate('yachtId',   'name')
+            .populate('createdBy', 'name');
 
         if (!demand) {
             return res.status(404).json({ success: false, message: 'Demand not found' });
