@@ -170,6 +170,12 @@ function App() {
               </ProtectedRoute>
             } />
 
+            <Route path="/companies" element={
+              <ProtectedRoute user={user}>
+                {user?.systemAdministrator ? <RegisterCompany /> : <NotFound />}
+              </ProtectedRoute>
+            } />
+
             <Route path="/bookings" element={
               <ProtectedRoute user={user}>
                 <Bookings user={user} />

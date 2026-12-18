@@ -20,20 +20,28 @@ import BookingHistory from "../components/BookingHistory";
 function UpdateBooking() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { booking: initialBooking, user } = location.state || {};
+  const { booking: initialBooking, user, paymentOnly: initialPaymentOnly = false } = location.state || {};
 
   const isAdmin    = user?.type === "admin";
   const isBackdesk = user?.type === "backdesk";
-
-  // Only 2 tabs now
-  const [activeTab, setActiveTab] = useState("edit"); // "edit" | "payment"
-  const [detailsOpen, setDetailsOpen] = useState(false);
 
   // ── Live booking state — updated locally after every save ──
   const sendWaRef = useRef(false); // which button was pressed: false = Update only, true = Update & Notify (WhatsApp)
   const noSpaces = (v) => String(v ?? "").replace(/\s+/g, ""); // phone numbers: no spaces anywhere
   const [liveBooking, setLiveBooking] = useState(initialBooking || null);
   const booking = liveBooking; // alias so all existing code works unchanged
+
+  const isCompletedTrip = (() => {
+    if (!booking?.date || !booking?.endTime) return false;
+    const nowIST = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+    const bookingEnd = new Date(`${booking.date.split("T")[0]}T${booking.endTime}:00+05:30`);
+    return bookingEnd < nowIST;
+  })();
+  const paymentOnly = Boolean(initialPaymentOnly || isCompletedTrip);
+
+  // Only 2 tabs (or Payment-only on completed trips)
+  const [activeTab, setActiveTab] = useState(paymentOnly ? "payment" : "edit"); // "edit" | "payment"
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   if (!booking) { navigate("/bookings"); return null; }
 
@@ -442,7 +450,24 @@ function UpdateBooking() {
     try {
       const token = localStorage.getItem("authToken");
 
-      // 1. New payment / status update
+      // 1. Quoted / token amounts first (admin only) so any new quoted increase raises pendingAmount before recording payment
+      if (isAdmin && !isCancelled && isAmountsChanged) {
+        const payload = {};
+        if (Number(amountsData.quotedAmount) !== Number(initialAmountsData.quotedAmount))
+          payload.quotedAmount = Number(amountsData.quotedAmount);
+        if (Number(amountsData.tokenAmount) !== Number(initialAmountsData.tokenAmount))
+          payload.tokenAmount = Number(amountsData.tokenAmount);
+        await updateBookingAmountsAPI(booking._id, { ...payload, skipWhatsApp: !sendWaRef.current }, token);
+        // Patch quoted/token/pending locally
+        setLiveBooking((prev) => {
+          const newQuoted  = amountsData.quotedAmount !== "" ? Number(amountsData.quotedAmount) : prev.quotedAmount;
+          const newToken   = amountsData.tokenAmount  !== "" ? Number(amountsData.tokenAmount)  : prev.tokenAmount;
+          const newPending = Math.max(0, newQuoted - totalPaid);
+          return { ...prev, quotedAmount: newQuoted, tokenAmount: newToken, pendingAmount: newPending };
+        });
+      }
+
+      // 2. New payment / status update
       if (isPaymentChanged) {
         const data = new FormData();
         data.append("bookingId", booking._id);
@@ -465,23 +490,6 @@ function UpdateBooking() {
             return next;
           });
         }
-      }
-
-      // 2. Quoted / token amounts (admin only)
-      if (isAdmin && !isCancelled && isAmountsChanged) {
-        const payload = {};
-        if (Number(amountsData.quotedAmount) !== Number(initialAmountsData.quotedAmount))
-          payload.quotedAmount = Number(amountsData.quotedAmount);
-        if (Number(amountsData.tokenAmount) !== Number(initialAmountsData.tokenAmount))
-          payload.tokenAmount = Number(amountsData.tokenAmount);
-        await updateBookingAmountsAPI(booking._id, { ...payload, skipWhatsApp: !sendWaRef.current }, token);
-        // Patch quoted/token/pending locally
-        setLiveBooking((prev) => {
-          const newQuoted  = amountsData.quotedAmount !== "" ? Number(amountsData.quotedAmount) : prev.quotedAmount;
-          const newToken   = amountsData.tokenAmount  !== "" ? Number(amountsData.tokenAmount)  : prev.tokenAmount;
-          const newPending = Math.max(0, newQuoted - totalPaid);
-          return { ...prev, quotedAmount: newQuoted, tokenAmount: newToken, pendingAmount: newPending };
-        });
       }
 
       // Reset form fields — use resolvedStatus (server-confirmed) so the dropdown
@@ -517,10 +525,12 @@ function UpdateBooking() {
     cancelled: { label: "Cancelled", cls: styles.badgeCancelled },
   }[booking.status] || { label: booking.status, cls: styles.badgePending };
 
-  const tabs = [
-    { id: "edit",    label: "Edit Details" },
-    { id: "payment", label: "Payment" },
-  ];
+  const tabs = paymentOnly
+    ? [{ id: "payment", label: "Payment" }]
+    : [
+        { id: "edit",    label: "Edit Details" },
+        { id: "payment", label: "Payment" },
+      ];
 
   /* ── Shared booking info panel ── */
   const BookingInfoContent = () => (
@@ -577,8 +587,10 @@ function UpdateBooking() {
             <svg viewBox="0 0 20 20" fill="none"><path d="M12.5 5L7.5 10L12.5 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
           </button>
           <div>
-            <h1 className={styles.pageTitle}>Update Booking</h1>
-            <p className={styles.pageSubtitle}>Ref #{booking._id?.slice(-6).toUpperCase()}</p>
+            <h1 className={styles.pageTitle}>{paymentOnly ? "Update Payment" : "Update Booking"}</h1>
+            <p className={styles.pageSubtitle}>
+              Ref #{booking._id?.slice(-6).toUpperCase()}{paymentOnly ? " · Completed Trip" : ""}
+            </p>
           </div>
         </div>
       </header>

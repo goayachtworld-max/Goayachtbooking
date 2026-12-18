@@ -72,7 +72,12 @@ export const notification = {
 };
 
 export const company = {
-  REGISTER_COMPANY_API: `${BASE_URL}/company`,
+  REGISTER_COMPANY_API:      `${BASE_URL}/company`,
+  GET_ALL_COMPANIES_API:     `${BASE_URL}/company`,
+  GET_COMPANY_API:           `${BASE_URL}/company`,
+  UPDATE_COMPANY_API:        `${BASE_URL}/company`,
+  UPDATE_COMPANY_STATUS_API: `${BASE_URL}/company`,
+  DELETE_COMPANY_API:        `${BASE_URL}/company`,
 };
 
 export const demand = {

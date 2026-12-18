@@ -7,7 +7,7 @@ import { socket } from "../socket";
 import { getEmployeesForBookingAPI } from "../services/operations/employeeAPI";
 import { createTransactionAndUpdateBooking } from "../services/operations/transactionAPI";
 import { FiSliders } from "react-icons/fi";
-import { Eye, Copy, Phone, GlassWater, Bell, Pencil, Star, Check, Trash2 } from "lucide-react";
+import { Eye, Copy, Phone, GlassWater, Bell, Pencil, Star, Check, Trash2, IndianRupee } from "lucide-react";
 import toast from "react-hot-toast";
 import DemandModal from "./DemandModal";
 import WhatsAppBanner from "../components/WhatsAppBanner";
@@ -1358,6 +1358,9 @@ Goa Yacht World`;
                         {(user?.type === "admin" || user?.type === "backdesk") && !isBookingCompleted(booking) && (
                           <button title="Update Booking" onClick={() => navigate("/update-booking", { state: { booking, user } })} style={{ width: 36, height: 36, borderRadius: "50%", border: "1.5px solid #1d6fa4", background: "transparent", color: "#1d6fa4", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Pencil size={15} /></button>
                         )}
+                        {user?.type === "admin" && isBookingCompleted(booking) && booking.status !== "cancelled" && (
+                          <button title="Update Payment" onClick={() => navigate("/update-booking", { state: { booking, user, paymentOnly: true } })} style={{ width: 36, height: 36, borderRadius: "50%", border: "1.5px solid #1d6fa4", background: "transparent", color: "#1d6fa4", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><IndianRupee size={15} /></button>
+                        )}
                         {(booking.status === "confirmed" || booking.status === "pending") && !isBookingCompleted(booking) && (
                           <button title={booking.status === "confirmed" ? "Copy Boarding Pass" : "Copy Tentative Pass"} onClick={() => generateBoardingPass(booking)} style={{ width: 36, height: 36, borderRadius: "50%", border: `1.5px solid ${booking.status === "confirmed" ? "#198754" : "#ffc107"}`, background: "transparent", color: booking.status === "confirmed" ? "#198754" : "#b45309", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Copy size={15} /></button>
                         )}
@@ -1574,6 +1577,17 @@ Goa Yacht World`;
                               onClick={() => navigate("/update-booking", { state: { booking, user } })}
                               style={{ width: 32, height: 32, borderRadius: "50%", border: "1.5px solid #1d6fa4", background: "transparent", color: "#1d6fa4", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
                             ><Pencil size={14} /></button>
+                          )}
+
+                        {/* UPDATE PAYMENT icon — Admin only, for completed non-cancelled bookings */}
+                        {user?.type === "admin" &&
+                          isBookingCompleted(booking) &&
+                          booking.status !== "cancelled" && (
+                            <button
+                              title="Update Payment"
+                              onClick={() => navigate("/update-booking", { state: { booking, user, paymentOnly: true } })}
+                              style={{ width: 32, height: 32, borderRadius: "50%", border: "1.5px solid #1d6fa4", background: "transparent", color: "#1d6fa4", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}
+                            ><IndianRupee size={14} /></button>
                           )}
 
                         {/* BOARDING PASS copy icon — only for non-completed bookings */}
