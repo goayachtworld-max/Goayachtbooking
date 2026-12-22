@@ -258,23 +258,23 @@ export const updateBooking = async (req, res, next) => {
   }
 };
 
-// Staff (onsite) see: today's/past (and completed) bookings, tomorrow's bookings, New Today (created today IST),
+// Staff (onsite) see: today's/past (and completed) bookings, next 7 days (Upcoming), New Today (created today IST),
 // all pending & cancelled bookings, and any booking they created themselves — never other people's further-future confirmed bookings.
 const IST_OFFSET_MS = 5.5 * 3600 * 1000;
 const getIstVisibilityBounds = () => {
   const todayStr = new Date(Date.now() + IST_OFFSET_MS).toISOString().slice(0, 10);
   const startOfTodayIST = new Date(`${todayStr}T00:00:00+05:30`);
   const startOfTodayBookingUTC = new Date(`${todayStr}T00:00:00.000Z`);
-  const startOfDayAfterTomorrowBookingUTC = new Date(startOfTodayBookingUTC.getTime() + 2 * 86400000);
-  return { startOfTodayIST, startOfDayAfterTomorrowBookingUTC };
+  const startOfAfter7DaysBookingUTC = new Date(startOfTodayBookingUTC.getTime() + 8 * 86400000);
+  return { startOfTodayIST, startOfAfter7DaysBookingUTC };
 };
 const staffCanSee = (user, booking) => {
   if (user.type !== "onsite") return true;
   if (String(booking.employeeId?._id || booking.employeeId) === String(user.id)) return true;
   if (booking.status === "pending" || booking.status === "cancelled") return true;
-  const { startOfTodayIST, startOfDayAfterTomorrowBookingUTC } = getIstVisibilityBounds();
+  const { startOfTodayIST, startOfAfter7DaysBookingUTC } = getIstVisibilityBounds();
   if (booking.createdAt && new Date(booking.createdAt) >= startOfTodayIST) return true;
-  return Boolean(booking.date && new Date(booking.date) < startOfDayAfterTomorrowBookingUTC);
+  return Boolean(booking.date && new Date(booking.date) < startOfAfter7DaysBookingUTC);
 };
 
 export const getBookings = async (req, res) => {
@@ -311,11 +311,11 @@ export const getBookings = async (req, res) => {
       filter.employeeId = loggedInEmployeeId;
     }
     if (type === "onsite") {
-      const { startOfTodayIST, startOfDayAfterTomorrowBookingUTC } = getIstVisibilityBounds();
+      const { startOfTodayIST, startOfAfter7DaysBookingUTC } = getIstVisibilityBounds();
       filter.$and = [
         {
           $or: [
-            { date: { $lt: startOfDayAfterTomorrowBookingUTC } },
+            { date: { $lt: startOfAfter7DaysBookingUTC } },
             { createdAt: { $gte: startOfTodayIST } },
             { status: { $in: ["pending", "cancelled"] } },
             { employeeId: loggedInEmployeeId },
@@ -912,7 +912,6 @@ export const getBookingStats = async (req, res, next) => {
     const ymd = (d) => new Date(d.getTime() + IST).toISOString().slice(0, 10);
     const now = new Date();
     const todayStr = ymd(now);
-    const tomorrowStr = ymd(new Date(now.getTime() + 86400000));
     const next7Str = ymd(new Date(now.getTime() + 7 * 86400000));
     const monthStr = todayStr.slice(0, 7);
 
@@ -923,14 +922,13 @@ export const getBookingStats = async (req, res, next) => {
 
     const rows = await BookingModel.find(filter).select("date endTime status createdAt").lean();
 
-    const s = { today: 0, tomorrow: 0, upcoming7Days: 0, month: 0, createdToday: 0, confirmed: 0, pending: 0, cancelled: 0, completed: 0 };
+    const s = { today: 0, upcoming7Days: 0, month: 0, createdToday: 0, confirmed: 0, pending: 0, cancelled: 0, completed: 0 };
     rows.forEach((b) => {
       if (b.status === "cancelled") { s.cancelled++; return; }
       const bd = b.date.toISOString().slice(0, 10);
       const done = !!b.endTime && new Date(`${bd}T${b.endTime}:00+05:30`) < now;
       if (done) s.completed++;
       if (bd === todayStr) s.today++;
-      if (bd === tomorrowStr) s.tomorrow++;
       if (!done && bd > todayStr && bd <= next7Str) s.upcoming7Days++;
       if (!done && bd.slice(0, 7) === monthStr) s.month++;
       if (ymd(new Date(b.createdAt)) === todayStr) s.createdToday++;
