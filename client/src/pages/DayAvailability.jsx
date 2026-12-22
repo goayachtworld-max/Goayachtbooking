@@ -1021,7 +1021,7 @@ function DayAvailability() {
                 )}
                 {yacht?.sellingPrice > 0 && (
                   <span className="badge bg-success bg-opacity-10 text-success px-2 py-1 rounded-pill fw-semibold" style={{ fontSize: 11 }}>
-                    Selling: ₹{Number(yacht.sellingPrice).toLocaleString("en-IN")}
+                    {isAdmin ? "Selling" : "B2b"}: ₹{Number(yacht.sellingPrice).toLocaleString("en-IN")}
                   </span>
                 )}
                 {yacht?.maxSellingPrice > 0 && (

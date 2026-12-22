@@ -9,6 +9,7 @@ import { createTransactionAndUpdateBooking, updateTransactionAPI } from "../serv
 import { updateBookingAmountsAPI, rescheduleBookingAPI, updateBookingExtrasAPI } from "../services/operations/bookingAPI";
 import { updateCustomerAPI } from "../services/operations/customerAPI";
 import { getAllYachtsAPI } from "../services/operations/yautAPI";
+import { getEmployeesForBookingAPI } from "../services/operations/employeeAPI";
 
 import styles from "../styles/UpdateBooking.module.css";
 import YachtSelect from "../components/YachtSelect";
@@ -20,9 +21,10 @@ import BookingHistory from "../components/BookingHistory";
 function UpdateBooking() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { booking: initialBooking, user, paymentOnly: initialPaymentOnly = false } = location.state || {};
+  const { booking: initialBooking, user, paymentOnly: initialPaymentOnly = false, initialTab } = location.state || {};
 
   const isAdmin    = user?.type === "admin";
+  const isStaff    = user?.type === "onsite";
   const isBackdesk = user?.type === "backdesk";
 
   // ── Live booking state — updated locally after every save ──
@@ -37,13 +39,16 @@ function UpdateBooking() {
     const bookingEnd = new Date(`${booking.date.split("T")[0]}T${booking.endTime}:00+05:30`);
     return bookingEnd < nowIST;
   })();
-  const paymentOnly = Boolean(initialPaymentOnly || isCompletedTrip);
+  const canEditDetails = !isStaff && (!isCompletedTrip || isAdmin);
+  const paymentOnly = Boolean(!canEditDetails || (isStaff && initialPaymentOnly));
 
-  // Only 2 tabs (or Payment-only on completed trips)
-  const [activeTab, setActiveTab] = useState(paymentOnly ? "payment" : "edit"); // "edit" | "payment"
+  // Only 2 tabs (or Payment-only for staff / non-admin on completed trips)
+  const [activeTab, setActiveTab] = useState(
+    paymentOnly ? "payment" : initialTab === "payment" || initialPaymentOnly ? "payment" : "edit"
+  ); // "edit" | "payment"
   const [detailsOpen, setDetailsOpen] = useState(false);
 
-  if (!booking) { navigate("/bookings"); return null; }
+  if (!booking || (isStaff && !isCompletedTrip)) { navigate("/bookings"); return null; }
 
   // Back to Bookings showing only THIS booking: its date + its ticket number (last 5 chars of the id)
   const goToThisBooking = (ymd) => {
@@ -66,6 +71,7 @@ function UpdateBooking() {
      TAB 1 — EDIT DETAILS
   ══════════════════════════════════════════════════════════ */
   const [yachts, setYachts] = useState([]);
+  const [employees, setEmployees] = useState([]);
   const [startTimeOptions, setStartTimeOptions] = useState([]);
   const [runningCost, setRunningCost] = useState(0);
   const [bookingData, setBookingData] = useState({
@@ -94,6 +100,9 @@ function UpdateBooking() {
   const [showExtraNotes, setShowExtraNotes] = useState(false);
   const [editLoading, setEditLoading]       = useState(false);
   const [numPeople, setNumPeople]           = useState(String(booking?.numPeople || ""));
+  const [onBehalfEmployeeId, setOnBehalfEmployeeId] = useState(
+    String(booking?.employeeId?._id || booking?.employeeId || user?._id || "")
+  );
 
   const [customTimeEnabled, setCustomTimeEnabled] = useState(false);
   const [customStart, setCustomStart] = useState("");
@@ -139,6 +148,11 @@ function UpdateBooking() {
   const isPaxChanged = () =>
     numPeople !== "" && Number(numPeople) !== Number(booking?.numPeople);
 
+  const isOnBehalfChanged = () =>
+    isAdmin &&
+    Boolean(onBehalfEmployeeId) &&
+    onBehalfEmployeeId !== String(booking?.employeeId?._id || booking?.employeeId || "");
+
   const isEditSubmitDisabled = () => {
     if (!customerData.name || !customerData.contact) return true;
     if (isAdmin) {
@@ -148,7 +162,7 @@ function UpdateBooking() {
       if (!finalStart || !finalEnd) return true;
       if (customTimeEnabled && toMin(finalStart) >= toMin(finalEnd)) return true;
     }
-    if (!isCustomerChanged() && !isBookingChanged() && !isExtrasChanged() && !isPaxChanged()) return true;
+    if (!isCustomerChanged() && !isBookingChanged() && !isExtrasChanged() && !isPaxChanged() && !isOnBehalfChanged()) return true;
     return false;
   };
 
@@ -218,6 +232,18 @@ function UpdateBooking() {
   };
 
   useEffect(() => {
+    if (!isAdmin) return;
+    const fetchEmployees = async () => {
+      try {
+        const token = localStorage.getItem("authToken");
+        const res = await getEmployeesForBookingAPI(token);
+        setEmployees(Array.isArray(res?.data?.employees) ? res.data.employees : []);
+      } catch { setEmployees([]); }
+    };
+    fetchEmployees();
+  }, [isAdmin]);
+
+  useEffect(() => {
     if (!isAdmin || !bookingData.date) return;
     const fetchYachts = async () => {
       try {
@@ -243,9 +269,9 @@ function UpdateBooking() {
     }));
     setStartTimeOptions(slotsWithStatus);
 
-    // auto-fix end time if current startTime still matches a slot
+    // auto-fix end time only if current endTime is empty (not when preloaded with an existing booking slot)
     const match = slots.find((s) => s.start === bookingData.startTime);
-    if (match) setBookingData((p) => ({ ...p, endTime: match.end }));
+    if (match && !bookingData.endTime) setBookingData((p) => ({ ...p, endTime: match.end }));
   }, [bookingData.yachtId, bookingData.date, yachts, isAdmin]);
 
   const handleEditSubmit = async (e) => {
@@ -263,8 +289,6 @@ function UpdateBooking() {
           email:            customerData.email,
           govtIdNo:         customerData.govtIdNo,
         }, token);
-      if (isExtrasChanged())
-        await updateBookingExtrasAPI(booking._id, { extraDetails, skipWhatsApp }, token);
       if (isAdmin && isBookingChanged()) {
         const finalStart = customTimeEnabled ? customStart : bookingData.startTime;
         const finalEnd   = customTimeEnabled ? customEnd   : bookingData.endTime;
@@ -286,9 +310,18 @@ function UpdateBooking() {
         }
         await rescheduleBookingAPI(booking._id, { yachtId: bookingData.yachtId, date: bookingData.date, startTime: finalStart, endTime: finalEnd, extraDetails, skipWhatsApp }, token);
       }
-      if (isPaxChanged()) {
-        await updateBookingExtrasAPI(booking._id, { numPeople: Number(numPeople), skipWhatsApp }, token);
-        setLiveBooking((prev) => ({ ...prev, numPeople: Number(numPeople) }));
+      if (isExtrasChanged() || isPaxChanged() || isOnBehalfChanged()) {
+        const detailsPayload = { skipWhatsApp };
+        if (isExtrasChanged()) detailsPayload.extraDetails = extraDetails;
+        if (isPaxChanged()) detailsPayload.numPeople = Number(numPeople);
+        if (isOnBehalfChanged()) detailsPayload.onBehalfEmployeeId = onBehalfEmployeeId;
+        const updRes = await updateBookingExtrasAPI(booking._id, detailsPayload, token);
+        const updBooking = updRes?.data?.booking;
+        setLiveBooking((prev) => ({
+          ...prev,
+          ...(isPaxChanged() ? { numPeople: Number(numPeople) } : {}),
+          ...(updBooking?.employeeId ? { employeeId: updBooking.employeeId } : {}),
+        }));
       }
       toast.success("Booking updated successfully");
       goToThisBooking(bookingData.date); // show just this booking (its date may have changed)
@@ -308,6 +341,7 @@ function UpdateBooking() {
     status:    booking?.status || "",
     amount:    "",
     type:      "advance",
+    note:      "",
     proofFile: null,
   });
   const initialFormData  = { status: booking?.status || "", amount: "", proofFile: null };
@@ -352,13 +386,17 @@ function UpdateBooking() {
   };
 
   // ── Transaction history edit ──
-  // Each txn gets an editable amount in local state
+  // Each txn gets an editable amount + note in local state
   const [txnEdits, setTxnEdits] = useState(
-    () => Object.fromEntries((booking.transactionIds || []).map((t) => [t._id, String(t.amount)]))
+    () => Object.fromEntries((booking.transactionIds || []).map((t) => [t._id, { amount: String(t.amount), note: t.note || "" }]))
   );
   const [txnSaving, setTxnSaving] = useState({}); // { [id]: true/false }
 
-  const isTxnChanged = (txn) => Number(txnEdits[txn._id]) !== txn.amount;
+  const isTxnChanged = (txn) => {
+    const ed = txnEdits[txn._id];
+    if (!ed) return false;
+    return Number(ed.amount) !== txn.amount || (ed.note ?? "") !== (txn.note || "");
+  };
 
   const handleTxnAmountChange = (id, val) => {
     // Block negative sign input
@@ -367,29 +405,40 @@ function UpdateBooking() {
       ...prev,
       txnAmounts: { ...prev.txnAmounts, [id]: validateTxnField(val) },
     }));
-    setTxnEdits((prev) => ({ ...prev, [id]: val }));
+    setTxnEdits((prev) => ({ ...prev, [id]: { ...(prev[id] || {}), amount: val } }));
+  };
+
+  const handleTxnNoteChange = (id, val) => {
+    setTxnEdits((prev) => ({ ...prev, [id]: { ...(prev[id] || {}), note: val } }));
   };
 
   const handleTxnSave = async (txn) => {
-    const newAmount = Number(txnEdits[txn._id]);
+    const ed = txnEdits[txn._id] || {};
+    const newAmount = Number(ed.amount);
+    const newNote = String(ed.note ?? "").trim();
     if (isNaN(newAmount) || newAmount < 0) { toast.error("Invalid amount"); return; }
     setTxnSaving((prev) => ({ ...prev, [txn._id]: true }));
     try {
       const token = localStorage.getItem("authToken");
-      const res = await updateTransactionAPI(txn._id, { amount: newAmount }, token);
+      const res = await updateTransactionAPI(txn._id, { amount: newAmount, note: newNote }, token);
+      const savedTxn = res.data?.transaction;
       toast.success("Transaction updated");
-      // Update liveBooking: patch the transaction amount + pendingAmount
+      // Update liveBooking: patch the transaction amount + note + pendingAmount
       setLiveBooking((prev) => ({
         ...prev,
         pendingAmount: res.data.newPendingAmount,
         transactionIds: prev.transactionIds.map((t) =>
-          t._id === txn._id ? { ...t, amount: newAmount } : t
+          t._id === txn._id ? { ...t, amount: savedTxn?.amount ?? newAmount, note: savedTxn?.note ?? newNote } : t
         ),
+      }));
+      setTxnEdits((prev) => ({
+        ...prev,
+        [txn._id]: { amount: String(savedTxn?.amount ?? newAmount), note: savedTxn?.note ?? newNote },
       }));
     } catch (err) {
       toast.error(err?.response?.data?.message || "Failed to update transaction");
       // revert local edit
-      setTxnEdits((prev) => ({ ...prev, [txn._id]: String(txn.amount) }));
+      setTxnEdits((prev) => ({ ...prev, [txn._id]: { amount: String(txn.amount), note: txn.note || "" } }));
     } finally {
       setTxnSaving((prev) => ({ ...prev, [txn._id]: false }));
     }
@@ -474,6 +523,7 @@ function UpdateBooking() {
         data.append("type",      formData.type);
         data.append("status",    formData.status);
         data.append("amount",    formData.amount === "" || formData.amount === null ? 0 : formData.amount);
+        if (formData.note?.trim()) data.append("note", formData.note.trim());
         if (formData.proofFile) data.append("paymentProof", formData.proofFile);
         data.append("skipWhatsApp", String(!sendWaRef.current)); // plain Update: no status WhatsApp
         const payRes = await createTransactionAndUpdateBooking(data, token);
@@ -485,7 +535,7 @@ function UpdateBooking() {
           setTxnEdits((prev) => {
             const next = { ...prev };
             (payRes.data.booking.transactionIds || []).forEach((t) => {
-              if (!next[t._id]) next[t._id] = String(t.amount);
+              if (!next[t._id]) next[t._id] = { amount: String(t.amount), note: t.note || "" };
             });
             return next;
           });
@@ -494,7 +544,7 @@ function UpdateBooking() {
 
       // Reset form fields — use resolvedStatus (server-confirmed) so the dropdown
       // reflects the new status immediately without a browser refresh
-      setFormData({ status: resolvedStatus, amount: "", type: "advance", proofFile: null });
+      setFormData({ status: resolvedStatus, amount: "", type: "advance", note: "", proofFile: null });
       setStatusChanged(false);
       toast.success("Updated successfully");
     } catch (err) {
@@ -589,7 +639,7 @@ function UpdateBooking() {
           <div>
             <h1 className={styles.pageTitle}>{paymentOnly ? "Update Payment" : "Update Booking"}</h1>
             <p className={styles.pageSubtitle}>
-              Ref #{booking._id?.slice(-6).toUpperCase()}{paymentOnly ? " · Completed Trip" : ""}
+              Ref #{booking._id?.slice(-6).toUpperCase()}{isCompletedTrip ? " · Completed Trip" : ""}
             </p>
           </div>
         </div>
@@ -744,7 +794,7 @@ function UpdateBooking() {
                   </div>
                 </div>
 
-                {/* ── Pax count ── */}
+                {/* ── Pax count & On Behalf Of (Admin) ── */}
                 <div className={styles.formRow}>
                   <div className={styles.fieldGroup}>
                     <label className={styles.label}>Pax (Guests)</label>
@@ -760,6 +810,28 @@ function UpdateBooking() {
                       placeholder={String(booking?.numPeople || "")}
                     />
                   </div>
+                  {isAdmin && (() => {
+                    const currentEmpId = String(booking?.employeeId?._id || booking?.employeeId || "");
+                    const onBehalfOptions =
+                      currentEmpId && !employees.some((e) => String(e._id) === currentEmpId)
+                        ? [{ _id: currentEmpId, name: booking?.employeeId?.name || "Current Agent" }, ...employees]
+                        : employees;
+                    return (
+                      <div className={styles.fieldGroup}>
+                        <label className={styles.label}>On Behalf Of</label>
+                        <select
+                          className={styles.select}
+                          name="onBehalfEmployeeId"
+                          value={onBehalfEmployeeId}
+                          onChange={(e) => setOnBehalfEmployeeId(e.target.value)}
+                        >
+                          {onBehalfOptions.map((emp) => (
+                            <option key={emp._id} value={emp._id}>{emp.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* ── Admin custom time override ── */}
@@ -907,28 +979,41 @@ function UpdateBooking() {
                       <div key={txn._id} className={styles.txnRow}>
                         <div className={styles.txnMeta}>
                           <span className={styles.txnIndex}>#{idx + 1}</span>
-                          <div>
+                          <div style={{ minWidth: 0 }}>
                             <span className={styles.txnType}>{txn.type === "advance" ? "Advance" : "Settlement"}</span>
                             <span className={styles.txnDate}>{formatDateTime(txn.date || txn.createdAt)}</span>
+                            {!isAdmin && txn.note && (
+                              <span className={styles.txnNotePill}>{txn.note}</span>
+                            )}
                           </div>
                         </div>
-                        {/* Editable amount — admin only */}
+                        {/* Editable amount & note — admin only */}
                         {isAdmin ? (
                           <div className={styles.txnAmountEdit}>
-                            <div className={styles.txnAmountField}>
-                              <div className={styles.inputPrefix}>
-                                <span className={styles.prefix}>₹</span>
-                                <input
-                                  type="number"
-                                  className={`${styles.input} ${styles.inputWithPrefix} ${styles.txnInput} ${fieldErrors.txnAmounts?.[txn._id] ? styles.inputError : ""}`}
-                                  value={txnEdits[txn._id] ?? txn.amount}
-                                  min={0}
-                                  onChange={(e) => handleTxnAmountChange(txn._id, e.target.value)}
-                                />
+                            <div className={styles.txnEditFields}>
+                              <div className={styles.txnAmountField}>
+                                <div className={styles.inputPrefix}>
+                                  <span className={styles.prefix}>₹</span>
+                                  <input
+                                    type="number"
+                                    className={`${styles.input} ${styles.inputWithPrefix} ${styles.txnInput} ${fieldErrors.txnAmounts?.[txn._id] ? styles.inputError : ""}`}
+                                    value={txnEdits[txn._id]?.amount ?? txn.amount}
+                                    min={0}
+                                    onChange={(e) => handleTxnAmountChange(txn._id, e.target.value)}
+                                  />
+                                </div>
+                                {fieldErrors.txnAmounts?.[txn._id] && (
+                                  <p className={styles.fieldError}>{fieldErrors.txnAmounts[txn._id]}</p>
+                                )}
                               </div>
-                              {fieldErrors.txnAmounts?.[txn._id] && (
-                                <p className={styles.fieldError}>{fieldErrors.txnAmounts[txn._id]}</p>
-                              )}
+                              <input
+                                type="text"
+                                className={`${styles.input} ${styles.txnNoteInput}`}
+                                value={txnEdits[txn._id]?.note ?? (txn.note || "")}
+                                maxLength={300}
+                                placeholder="Account / mode note…"
+                                onChange={(e) => handleTxnNoteChange(txn._id, e.target.value)}
+                              />
                             </div>
                             {isTxnChanged(txn) && !fieldErrors.txnAmounts?.[txn._id] && (
                               <button
@@ -973,7 +1058,7 @@ function UpdateBooking() {
                       <select className={styles.select} name="status" value={formData.status} onChange={handleFormChange} required>
                         <option value="pending"   disabled={!isAdmin && (isConfirmed || isCancelled)}>Pending</option>
                         <option value="confirmed" disabled={!isAdmin && isCancelled}>Confirmed</option>
-                        <option value="cancelled">Cancelled</option>
+                        <option value="cancelled" disabled={isStaff}>Cancelled</option>
                       </select>
                       {statusChanged && isConfirmed && <p className={styles.warnText}>⚠️ You're changing a confirmed booking.</p>}
                       {statusChanged && isCancelled && <p className={styles.dangerText}>⚠️ Modifying a cancelled booking may affect records.</p>}
@@ -989,15 +1074,29 @@ function UpdateBooking() {
                     </div>
                   </div>
 
-                  <div className={styles.fieldGroup}>
-                    <label className={styles.label}>Payment Proof</label>
-                    <label className={styles.fileLabel}>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48" />
-                      </svg>
-                      {formData.proofFile ? formData.proofFile.name : "Attach image or PDF"}
-                      <input type="file" name="proofFile" onChange={handleFormChange} accept="image/*,application/pdf" hidden />
-                    </label>
+                  <div className={styles.formRow}>
+                    <div className={styles.fieldGroup}>
+                      <label className={styles.label}>Payment Note <span style={{ fontWeight: 500, color: "#94a3b8", textTransform: "none" }}>(Account / Mode)</span></label>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        name="note"
+                        value={formData.note}
+                        onChange={handleFormChange}
+                        maxLength={300}
+                        placeholder="e.g. HDFC UPI, Cash to Rahul, ICICI A/c"
+                      />
+                    </div>
+                    <div className={styles.fieldGroup}>
+                      <label className={styles.label}>Payment Proof</label>
+                      <label className={styles.fileLabel}>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48" />
+                        </svg>
+                        {formData.proofFile ? formData.proofFile.name : "Attach image or PDF"}
+                        <input type="file" name="proofFile" onChange={handleFormChange} accept="image/*,application/pdf" hidden />
+                      </label>
+                    </div>
                   </div>
 
                   {/* Amounts — admin only, same form */}

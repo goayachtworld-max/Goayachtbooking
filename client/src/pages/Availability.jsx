@@ -424,7 +424,7 @@ function Availability() {
                           <span key="b2b">B2b: <strong>₹{yacht.runningCost}</strong></span>
                         ),
                         yacht.sellingPrice > 0 && (
-                          <span key="sp">Sp: <strong>₹{yacht.sellingPrice}</strong></span>
+                          <span key="sp">{isAdmin ? "Sp" : "B2b"}: <strong>₹{yacht.sellingPrice}</strong></span>
                         ),
                         yacht.maxSellingPrice > 0 && (
                           <span key="csp">Csp: <strong style={{ color: "#c2410c" }}>₹{yacht.maxSellingPrice}</strong></span>
@@ -561,7 +561,7 @@ function Availability() {
                       {isAdmin && (
                         <span><span style={{ opacity: 0.65 }}>B2b</span> ₹{yacht.runningCost}</span>
                       )}
-                      {yacht.sellingPrice > 0 && <span><span style={{ opacity: 0.65 }}>Sp</span> ₹{yacht.sellingPrice}</span>}
+                      {yacht.sellingPrice > 0 && <span><span style={{ opacity: 0.65 }}>{isAdmin ? "Sp" : "B2b"}</span> ₹{yacht.sellingPrice}</span>}
                       {yacht.maxSellingPrice > 0 && <span style={{ color: "#c2410c" }}><span style={{ opacity: 0.75 }}>Csp</span> ₹{yacht.maxSellingPrice}</span>}
                     </div>
                   </div>

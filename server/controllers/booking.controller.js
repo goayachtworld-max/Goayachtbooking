@@ -258,23 +258,23 @@ export const updateBooking = async (req, res, next) => {
   }
 };
 
-// Staff (onsite) see: today's/past (and completed) bookings, New Today (created today IST),
-// all pending & cancelled bookings, and any booking they created themselves — never other people's old future confirmed bookings.
+// Staff (onsite) see: today's/past (and completed) bookings, tomorrow's bookings, New Today (created today IST),
+// all pending & cancelled bookings, and any booking they created themselves — never other people's further-future confirmed bookings.
 const IST_OFFSET_MS = 5.5 * 3600 * 1000;
 const getIstVisibilityBounds = () => {
   const todayStr = new Date(Date.now() + IST_OFFSET_MS).toISOString().slice(0, 10);
   const startOfTodayIST = new Date(`${todayStr}T00:00:00+05:30`);
   const startOfTodayBookingUTC = new Date(`${todayStr}T00:00:00.000Z`);
-  const startOfTomorrowBookingUTC = new Date(startOfTodayBookingUTC.getTime() + 86400000);
-  return { startOfTodayIST, startOfTomorrowBookingUTC };
+  const startOfDayAfterTomorrowBookingUTC = new Date(startOfTodayBookingUTC.getTime() + 2 * 86400000);
+  return { startOfTodayIST, startOfDayAfterTomorrowBookingUTC };
 };
 const staffCanSee = (user, booking) => {
   if (user.type !== "onsite") return true;
   if (String(booking.employeeId?._id || booking.employeeId) === String(user.id)) return true;
   if (booking.status === "pending" || booking.status === "cancelled") return true;
-  const { startOfTodayIST, startOfTomorrowBookingUTC } = getIstVisibilityBounds();
+  const { startOfTodayIST, startOfDayAfterTomorrowBookingUTC } = getIstVisibilityBounds();
   if (booking.createdAt && new Date(booking.createdAt) >= startOfTodayIST) return true;
-  return Boolean(booking.date && new Date(booking.date) < startOfTomorrowBookingUTC);
+  return Boolean(booking.date && new Date(booking.date) < startOfDayAfterTomorrowBookingUTC);
 };
 
 export const getBookings = async (req, res) => {
@@ -311,11 +311,11 @@ export const getBookings = async (req, res) => {
       filter.employeeId = loggedInEmployeeId;
     }
     if (type === "onsite") {
-      const { startOfTodayIST, startOfTomorrowBookingUTC } = getIstVisibilityBounds();
+      const { startOfTodayIST, startOfDayAfterTomorrowBookingUTC } = getIstVisibilityBounds();
       filter.$and = [
         {
           $or: [
-            { date: { $lt: startOfTomorrowBookingUTC } },
+            { date: { $lt: startOfDayAfterTomorrowBookingUTC } },
             { createdAt: { $gte: startOfTodayIST } },
             { status: { $in: ["pending", "cancelled"] } },
             { employeeId: loggedInEmployeeId },
@@ -574,14 +574,18 @@ export const updateBookingYachtInfo = async (req, res, next) => {
 export const updateBookingExtraDetails = async (req, res, next) => {
   try {
     const { bookingId } = req.params;
-    const { extraDetails, numPeople } = req.body;
+    const { extraDetails, numPeople, onBehalfEmployeeId } = req.body;
 
     console.log("Extra update is called");
 
-    if (extraDetails === undefined && numPeople === undefined) {
+    if (
+      extraDetails === undefined &&
+      numPeople === undefined &&
+      onBehalfEmployeeId === undefined
+    ) {
       return res
         .status(400)
-        .json({ success: false, message: "Extra details or PAX required" });
+        .json({ success: false, message: "Extra details, PAX, or On Behalf employee required" });
     }
 
     // 1️⃣ Fetch booking
@@ -592,19 +596,73 @@ export const updateBookingExtraDetails = async (req, res, next) => {
         .json({ success: false, message: "Booking not found" });
     }
 
+    let agentDiff = "";
+    if (onBehalfEmployeeId !== undefined) {
+      if (req.user.type !== "admin") {
+        return res.status(403).json({
+          success: false,
+          message: "Only admin can update On Behalf Of",
+        });
+      }
+
+      const targetEmployee = await EmployeeModel.findOne({
+        _id: onBehalfEmployeeId,
+        company: booking.company,
+      }).select("_id name type");
+
+      if (!targetEmployee) {
+        return res.status(403).json({
+          success: false,
+          message: "Invalid employee selected",
+        });
+      }
+
+      const prevEmpId = String(booking.employeeId || "");
+      const nextEmpId = String(targetEmployee._id);
+      if (prevEmpId !== nextEmpId) {
+        const prevEmp = prevEmpId
+          ? await EmployeeModel.findById(prevEmpId).select("name").lean()
+          : null;
+        booking.employeeId = targetEmployee._id;
+        if (nextEmpId !== String(req.user.id)) {
+          booking.createdBy = booking.createdBy || req.user.id;
+          booking.isOnBehalf = true;
+        } else {
+          booking.createdBy = null;
+          booking.isOnBehalf = false;
+        }
+        await AvailabilityModel.updateOne(
+          { bookingId: booking._id },
+          { $set: { appliedBy: targetEmployee._id } }
+        );
+        agentDiff = `Agent: ${prevEmp?.name || "Unknown"} → ${targetEmployee.name}`;
+      }
+    }
+
     const waBefore = snapshot(booking);
     if (extraDetails !== undefined) booking.extraDetails = extraDetails;
     if (numPeople !== undefined) booking.numPeople = Number(numPeople);
     await booking.save();
+    await booking.populate("employeeId", "name type");
 
-    // WhatsApp: group size / inclusions changed
-    if (!silentRequested(req)) notifyBookingUpdated(booking._id, waBefore, snapshot(booking));
+    // WhatsApp: group size / inclusions changed (internal agent reassignment does not notify customer)
+    if (
+      (extraDetails !== undefined || numPeople !== undefined) &&
+      !silentRequested(req)
+    ) {
+      notifyBookingUpdated(booking._id, waBefore, snapshot(booking));
+    }
 
-    logBooking(req, booking, "details", diffText(waBefore, snapshot(booking), [["numPeople", "Guests"], ["extraDetails", "Extra details", "edited"]]));
+    const detailDiff = diffText(waBefore, snapshot(booking), [
+      ["numPeople", "Guests"],
+      ["extraDetails", "Extra details", "edited"],
+    ]);
+    const historyNote = [detailDiff, agentDiff].filter(Boolean).join("; ");
+    logBooking(req, booking, "details", historyNote);
 
     res.status(200).json({
       success: true,
-      message: "Extra details updated successfully",
+      message: "Booking details updated successfully",
       booking,
     });
   } catch (err) {
@@ -854,6 +912,7 @@ export const getBookingStats = async (req, res, next) => {
     const ymd = (d) => new Date(d.getTime() + IST).toISOString().slice(0, 10);
     const now = new Date();
     const todayStr = ymd(now);
+    const tomorrowStr = ymd(new Date(now.getTime() + 86400000));
     const next7Str = ymd(new Date(now.getTime() + 7 * 86400000));
     const monthStr = todayStr.slice(0, 7);
 
@@ -864,13 +923,14 @@ export const getBookingStats = async (req, res, next) => {
 
     const rows = await BookingModel.find(filter).select("date endTime status createdAt").lean();
 
-    const s = { today: 0, upcoming7Days: 0, month: 0, createdToday: 0, confirmed: 0, pending: 0, cancelled: 0, completed: 0 };
+    const s = { today: 0, tomorrow: 0, upcoming7Days: 0, month: 0, createdToday: 0, confirmed: 0, pending: 0, cancelled: 0, completed: 0 };
     rows.forEach((b) => {
       if (b.status === "cancelled") { s.cancelled++; return; }
       const bd = b.date.toISOString().slice(0, 10);
       const done = !!b.endTime && new Date(`${bd}T${b.endTime}:00+05:30`) < now;
       if (done) s.completed++;
       if (bd === todayStr) s.today++;
+      if (bd === tomorrowStr) s.tomorrow++;
       if (!done && bd > todayStr && bd <= next7Str) s.upcoming7Days++;
       if (!done && bd.slice(0, 7) === monthStr) s.month++;
       if (ymd(new Date(b.createdAt)) === todayStr) s.createdToday++;

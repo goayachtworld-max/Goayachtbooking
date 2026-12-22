@@ -146,9 +146,8 @@ const MAX_PILLS = 3;
 
 export default function AdminDashboard({ user }) {
   const navigate = useNavigate();
-  const isStaff = user?.type === "onsite"; // staff: all stat cards, navigation allowed on Today, New Today, Pending, Completed, Cancelled
-  const STAFF_NAV_CARDS = new Set(["Today", "New Today", "Pending", "Completed", "Cancelled"]);
-  const [stats, setStats]           = useState({ today:0, upcoming7Days:0, month:0, createdToday:0, confirmed:0, pending:0, cancelled:0, completed:0 });
+  const isStaff = user?.type === "onsite"; // staff: 6 navigable stat cards (Today, Tomorrow, New Today, Pending, Completed, Cancelled)
+  const [stats, setStats]           = useState({ today:0, tomorrow:0, upcoming7Days:0, month:0, createdToday:0, confirmed:0, pending:0, cancelled:0, completed:0 });
   const [loaded, setLoaded]         = useState(false);
   const [cardsReady, setCardsReady] = useState(false);
   const [demandStats, setDemandStats]     = useState({ upcoming: [] });
@@ -165,7 +164,9 @@ export default function AdminDashboard({ user }) {
   const [monthCounts, setMonthCounts]       = useState({});     // { "YYYY-MM": number | null }
 
   const getNowIST   = () => new Date(new Date().toLocaleString("en-US", { timeZone:"Asia/Kolkata" }));
-  const getTodayIST = () => { const n=getNowIST(); return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,"0")}-${String(n.getDate()).padStart(2,"0")}`; };
+  const fmtISTYmd   = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  const getTodayIST = () => fmtISTYmd(getNowIST());
+  const getTomorrowIST = () => { const n=getNowIST(); n.setDate(n.getDate()+1); return fmtISTYmd(n); };
   const isBookingCompleted = (b) => {
     if (!b.date || !b.endTime) return false;
     return new Date(`${b.date.split("T")[0]}T${b.endTime}:00+05:30`) < getNowIST();
@@ -234,7 +235,8 @@ export default function AdminDashboard({ user }) {
   }, []);
 
   const todayStr = getTodayIST();
-  const monthStr = getTodayIST().slice(0,7);
+  const tomorrowStr = getTomorrowIST();
+  const monthStr = todayStr.slice(0,7);
 
   /* ── Completed trips for a chosen month (uses the existing Reports endpoint) ── */
   const shiftMonth = (ym, d) => {
@@ -286,6 +288,24 @@ export default function AdminDashboard({ user }) {
     },
     { label:"Cancelled",   value:stats.cancelled,     accent:"#ef4444", icon:<Ico.X />,        nav:"/bookings?status=cancelled" },
   ];
+
+  const STAFF_STATS = [
+    { label:"Today",     value:stats.today,          accent:"#3b82f6", icon:<Ico.Calendar />, nav:`/bookings?date=${todayStr}` },
+    { label:"Tomorrow",  value:stats.tomorrow ?? 0,  accent:"#f59e0b", icon:<Ico.Clock7 />,   nav:`/bookings?date=${tomorrowStr}` },
+    { label:"New Today", value:stats.createdToday,   accent:"#06b6d4", icon:<Ico.Star />,     nav:"/bookings?created=today" },
+    { label:"Pending",   value:stats.pending,        accent:"#f97316", icon:<Ico.Pending />,  nav:"/bookings?status=pending" },
+    {
+      label:"Completed",
+      value: completedMonth ? (monthCounts[completedMonth] === undefined ? "…" : monthCounts[completedMonth] ?? "–") : stats.completed,
+      accent:"#6366f1", icon:<Ico.Done />,
+      nav: completedMonth
+        ? `/reports?from=${monthRange(completedMonth)[0]}&to=${monthRange(completedMonth)[1]}&status=completed`
+        : "/bookings?status=completed",
+    },
+    { label:"Cancelled", value:stats.cancelled,      accent:"#ef4444", icon:<Ico.X />,        nav:"/bookings?status=cancelled" },
+  ];
+
+  const visibleStats = isStaff ? STAFF_STATS : STATS;
 
   const MGMT = [
     { label:"Create Booking", desc:"Add a new yacht reservation",    iconBg:"#dbeafe", iconColor:"#1d4ed8", icon:<Ico.Clipboard />, linkColor:"#1d4ed8", nav:"/create-booking" },
@@ -373,13 +393,13 @@ export default function AdminDashboard({ user }) {
           <span className={styles.sectionLabelText}>Overview</span>
           <div className={styles.sectionLabelLine} />
         </div>
-        <div className={styles.statsGrid}>
-          {STATS.map((s, i) => (
+        <div className={`${styles.statsGrid} ${isStaff ? styles.statsGridStaff : ""}`}>
+          {visibleStats.map((s, i) => (
             <div
               key={s.label}
               className={`${styles.statCard} ${cardsReady ? styles.statCardVisible : ""}`}
-              style={{ "--card-accent": s.accent, transitionDelay:`${i*45}ms`, ...(isStaff && !STAFF_NAV_CARDS.has(s.label) ? { cursor: "default" } : {}) }}
-              onClick={() => (loaded && (!isStaff || STAFF_NAV_CARDS.has(s.label)) ? navigate(s.nav) : undefined)}
+              style={{ "--card-accent": s.accent, transitionDelay:`${i*45}ms` }}
+              onClick={() => (loaded ? navigate(s.nav) : undefined)}
             >
               <div className={styles.statCardLeft}>
                 {loaded ? <span className={styles.statValue}>{s.value}</span> : <span className={styles.skelNum} />}

@@ -513,28 +513,21 @@ export const listLeads = async (req, res) => {
     filter.$expr = { $lt: [{ $ifNull: ["$lastContactedAt", "$createdAt"] }, cutoff] };
   }
 
-  let sort = { createdAt: -1 };
-  if (q.sort === "oldest") sort = { createdAt: 1 };
-  else if (q.sort === "event") sort = { preferredDate: 1, createdAt: -1 };
-  else if (q.followUpDue === "true" || q.overdue === "true" || q.followUps === "true") sort = { nextFollowUpAt: 1, createdAt: -1 };
+  let sort = { createdAt: -1, _id: -1 };
+  if (q.sort === "oldest") sort = { createdAt: 1, _id: 1 };
+  else if (q.sort === "newest") sort = { createdAt: -1, _id: -1 };
+  else if (!q.sort && (q.followUpDue === "true" || q.overdue === "true" || q.followUps === "true")) {
+    sort = { nextFollowUpAt: 1, createdAt: -1, _id: -1 };
+  }
 
-  // Default order (no ?sort): 1) open leads, earliest ride first  2) open leads with an overdue follow-up
-  // 3) converted / closed leads last. Undated rides go after dated ones; rides already in the past after those.
-  const byFollowUp = q.followUpDue === "true" || q.overdue === "true" || q.followUps === "true";
-  const sortMode = byFollowUp ? null : !q.sort ? "smart" : ["event", "due", "pax"].includes(q.sort) ? q.sort : null;
-  const smart = !!sortMode;
-  const pageQuery = smart
+  // Aggregation sort modes: nearest booking date ("event") and follow-up due date ("due").
+  // Explicit q.sort takes precedence everywhere; default is newest creation date/time first.
+  const sortMode = ["event", "due"].includes(q.sort) ? q.sort : null;
+  const pageQuery = sortMode
     ? LeadModel.aggregate([
         { $match: filter },
         {
           $addFields: {
-            _rank: {
-              $cond: [
-                { $not: [{ $in: ["$status", OPEN_STATUSES] }] },
-                2,
-                { $cond: [{ $and: [{ $ne: [{ $ifNull: ["$nextFollowUpAt", null] }, null] }, { $lt: ["$nextFollowUpAt", startOfTodayIST()] }] }, 1, 0] },
-              ],
-            },
             _due: { $ifNull: ["$nextFollowUpAt", new Date("9999-01-01")] },
             _ride: {
               $cond: [
@@ -547,14 +540,13 @@ export const listLeads = async (req, res) => {
         },
         {
           $sort:
-            sortMode === "event" ? { _ride: 1, createdAt: -1, _id: 1 }                       // nearest booking date
-            : sortMode === "due" ? { _due: 1, createdAt: -1, _id: 1 }                         // due date, soonest first
-            : sortMode === "pax" ? { pax: -1, createdAt: -1, _id: 1 }                         // most guests first
-            : { _rank: 1, _ride: 1, createdAt: -1, _id: 1 },
+            sortMode === "event"
+              ? { _ride: 1, createdAt: -1, _id: 1 }   // nearest upcoming booking date first
+              : { _due: 1, createdAt: -1, _id: 1 },   // follow-up due date, soonest first
         },
         { $skip: (page - 1) * limit },
         { $limit: limit },
-        { $project: { activities: 0, _rank: 0, _ride: 0, _due: 0 } },
+        { $project: { activities: 0, _ride: 0, _due: 0 } },
       ])
     : LeadModel.find(filter).select("-activities").sort(sort).skip((page - 1) * limit).limit(limit);
 

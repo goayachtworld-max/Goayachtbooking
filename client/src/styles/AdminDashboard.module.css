@@ -149,6 +149,10 @@
   margin-bottom: 0.5rem;
 }
 
+.statsGridStaff {
+  grid-template-columns: repeat(3, 1fr);
+}
+
 .statCard {
   background: var(--db-surface);
   border-radius: var(--db-radius-sm);
@@ -457,6 +461,7 @@
 /* ── Responsive ── */
 @media (max-width: 1100px) {
   .statsGrid { grid-template-columns: repeat(4, 1fr); }
+  .statsGridStaff { grid-template-columns: repeat(3, 1fr); }
 }
 
 @media (max-width: 900px) {
@@ -468,6 +473,7 @@
   .heroTitle  { font-size: 1.25rem; }
   .contentArea { padding: 0 1.1rem 1rem; }
   .statsGrid { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .statsGridStaff { grid-template-columns: repeat(3, 1fr); }
   .statCard  { padding: 0.8rem 0.85rem 0.7rem; }
   .statValue { font-size: 1.5rem; }
   .statLabel { font-size: 0.55rem; }
@@ -484,6 +490,7 @@
   .todayStripBtn { font-size: 0.66rem; padding: 4px 7px; }
   .todayStripCount { font-size: 0.66rem; padding: 4px 6px 4px 7px; }
   .statsGrid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .statsGridStaff { grid-template-columns: repeat(3, 1fr); }
   .statValue { font-size: 1.3rem; }
   .statIcon  { display: none; }
   .heroDate  { display: none; }

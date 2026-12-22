@@ -92,13 +92,13 @@ const readSavedFilters = () => {
   }
 };
 
+const VALID_SORTS = new Set(["newest", "oldest", "event", "due"]);
+
 const SORT_OPTIONS = [
-  { value: "smart", label: "Smart (default)" },
-  { value: "event", label: "Nearest booking" },
-  { value: "due", label: "Follow-up due date" },
-  { value: "pax", label: "Guests (most first)" },
   { value: "newest", label: "Newest first" },
   { value: "oldest", label: "Oldest first" },
+  { value: "event", label: "Nearest booking" },
+  { value: "due", label: "Follow-up due date" },
 ];
 
 const MORE_RIDE_DAYS = [
@@ -127,7 +127,7 @@ export default function Leads() {
   const [assignee, setAssignee] = useState(initialSaved.assignee === "others" ? "" : (initialSaved.assignee || "")); // "" (All) | "self" | <employeeId>
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [sort, setSort] = useState(initialSaved.sort || (initialView === "" ? "newest" : "smart"));
+  const [sort, setSort] = useState(VALID_SORTS.has(initialSaved.sort) ? initialSaved.sort : "newest");
   const [yacht, setYacht] = useState(initialSaved.yacht || "");
   const [bookingIn, setBookingIn] = useState(initialSaved.bookingIn || "");   // "0" | "1" | "within3" | "weekend" | "2".."7" | "within7"
   const [paxRange, setPaxRange] = useState(initialSaved.paxRange || "");     // "1-10" | "11-20" | "21-"
@@ -241,7 +241,7 @@ export default function Leads() {
           company: company || undefined,
           assignee: assignee || undefined,
           q: debouncedSearch || undefined,
-          sort: sort !== "smart" ? sort : undefined,
+          sort: sort || "newest",
           yacht: yacht || undefined,
           bookingIn: bookingIn || undefined,
           paxMin: paxRange ? paxRange.split("-")[0] || undefined : undefined,
@@ -262,12 +262,7 @@ export default function Leads() {
   useEffect(() => { if (tab === "leads") load(); }, [load, tab]);
 
   const choose = (v) => {
-    setView((cur) => {
-      const next = cur === v ? "" : v; // tapping the active card/chip again shows everything
-      if (next === "") setSort("newest");
-      else if (cur === "" && sort === "newest") setSort("smart");
-      return next;
-    });
+    setView((cur) => (cur === v ? "" : v)); // tapping the active card/chip again shows everything
     setPage(1);
     if (params.get("due")) setParams({}, { replace: true });
   };
@@ -306,7 +301,7 @@ export default function Leads() {
   const selectedAssigneeName = isUserAssignee
     ? (meta.people || []).find((p) => String(p._id) === String(assignee))?.name || "User"
     : "";
-  const defaultSort = view === "" ? "newest" : "smart";
+  const defaultSort = "newest";
 
   const RIDE_PRIMARY = [
     { value: "0", label: "Today", count: cc.rideToday },
@@ -412,8 +407,6 @@ export default function Leads() {
   ];
 
   const pickTab = (k) => {
-    if (k === "") setSort("newest");
-    else if (view === "" && sort === "newest") setSort("smart");
     setView(k);
     setPage(1);
     if (params.get("due")) setParams({}, { replace: true });
@@ -586,7 +579,7 @@ export default function Leads() {
               <button
                 type="button"
                 className={`${styles.btn} ${styles.btnGhost} ${styles.iconSqBtn} ${sort !== defaultSort ? styles.iconSqBtnOn : ""}`}
-                title={`Sort: ${SORT_OPTIONS.find((s) => s.value === sort)?.label || "Smart"}`}
+                title={`Sort: ${SORT_OPTIONS.find((s) => s.value === sort)?.label || "Newest first"}`}
                 aria-label="Sort leads"
                 aria-expanded={sortOpen}
                 onClick={() => { setSortOpen((v) => !v); setAssignOpen(false); }}

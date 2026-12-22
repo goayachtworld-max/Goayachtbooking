@@ -36,6 +36,7 @@ function CreateBooking() {
     endTime: prefill.endTime || "",
     numPeople: prefill.leadPax ? String(prefill.leadPax) : "",
     advanceAmount: "",
+    advanceNote: "",
     onBehalfEmployeeId: user?._id,
     extraDetails: "",
     bookingStatus: (location.state?.source === "bookings") ? "pending" : (isAdmin ? "confirmed" : "pending"),
@@ -549,6 +550,7 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
             bookingId: booking._id,
             type: "advance",
             amount: formData.advanceAmount,
+            ...(formData.advanceNote?.trim() ? { note: formData.advanceNote.trim() } : {}),
             skipWhatsApp, // keep the advance payment silent too when WhatsApp was not asked for
           },
           token
@@ -1185,11 +1187,20 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
                       <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 4 }}>Amount customer should pay as token to confirm</div>
                     </div>
                   ) : (
-                    <div className="cb-f">
-                      <label className="cb-lbl">Advance <span style={{ color: "#b0bec5", textTransform: "lowercase", fontWeight: 400 }}>opt.</span></label>
-                      <input className="cb-inp" type="number" name="advanceAmount" value={formData.advanceAmount}
-                        onChange={handleChange} placeholder="₹ 0" />
-                    </div>
+                    <>
+                      <div className="cb-f">
+                        <label className="cb-lbl">Advance <span style={{ color: "#b0bec5", textTransform: "lowercase", fontWeight: 400 }}>opt.</span></label>
+                        <input className="cb-inp" type="number" name="advanceAmount" value={formData.advanceAmount}
+                          onChange={handleChange} placeholder="₹ 0" />
+                      </div>
+                      {Number(formData.advanceAmount) > 0 && (
+                        <div className="cb-f cb-span2">
+                          <label className="cb-lbl">Payment Note <span style={{ color: "#b0bec5", textTransform: "lowercase", fontWeight: 400 }}>opt. (account / mode)</span></label>
+                          <input className="cb-inp" type="text" name="advanceNote" value={formData.advanceNote}
+                            maxLength={300} onChange={handleChange} placeholder="e.g. HDFC UPI, Cash, ICICI Current A/c" />
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
 

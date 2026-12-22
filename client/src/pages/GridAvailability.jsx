@@ -1261,7 +1261,7 @@ function GridAvailability() {
                     </span>
                   )}
                   <span className={`badge bg-success bg-opacity-10 text-success px-2 py-1 rounded-pill fw-semibold ${styles.mobileInfoBadge}`} style={{ fontSize: "11px" }}>
-                    Selling: ₹{Number(yacht.sellingPrice).toLocaleString("en-IN")}
+                    {isAdmin ? "Selling" : "B2b"}: ₹{Number(yacht.sellingPrice).toLocaleString("en-IN")}
                   </span>
                   {yacht.maxSellingPrice > 0 && (
                     <span className={`badge px-2 py-1 rounded-pill fw-semibold ${styles.mobileInfoBadge}`} style={{ fontSize: "11px", background: "#fff7ed", color: "#c2410c" }}>
@@ -1293,7 +1293,7 @@ function GridAvailability() {
                   </span>
                 )}
                 <span className="badge bg-success bg-opacity-10 text-success px-2 py-1 rounded-pill fw-semibold" style={{ fontSize: "13px" }}>
-                  Selling: ₹{Number(yacht.sellingPrice).toLocaleString("en-IN")}
+                  {isAdmin ? "Selling" : "B2b"}: ₹{Number(yacht.sellingPrice).toLocaleString("en-IN")}
                 </span>
                 {yacht.maxSellingPrice > 0 && (
                   <span className="badge px-2 py-1 rounded-pill fw-semibold" style={{ fontSize: "13px", background: "#fff7ed", color: "#c2410c" }}>

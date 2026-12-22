@@ -6,6 +6,7 @@ export const transactionSchema = z.object({
   type: z.enum(["advance", "settlement"]),
   paymentProof: z.string().url("Payment proof must be a valid URL").optional(),
   amount: z.number().min(0, "Amount cannot be negative"),
+  note: z.string().trim().max(300, "Note must be 300 characters or less").optional(),
   status: z.string().optional(),
   date: z.string().optional(),
   // set by Create Booking when the booking was created without WhatsApp

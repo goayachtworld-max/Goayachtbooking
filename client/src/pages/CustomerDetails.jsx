@@ -233,6 +233,25 @@ export default function CustomerDetails() {
                   <span className="cd-settled-value">{fmtINR(booking.settledAmount)}</span>
                 </div>
               )}
+              {Array.isArray(booking.transactionIds) && booking.transactionIds.length > 0 && (
+                <div style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid #eef2f7", display: "flex", flexDirection: "column", gap: 7 }}>
+                  {booking.transactionIds.map((txn, idx) => (
+                    <div key={txn._id || idx} style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8, fontSize: "0.8rem" }}>
+                      <div style={{ minWidth: 0 }}>
+                        <span style={{ fontWeight: 700, color: "#0a2d4a", textTransform: "capitalize" }}>
+                          #{idx + 1} {txn.type || "payment"}
+                        </span>
+                        {txn.note && (
+                          <div style={{ marginTop: 2, fontSize: "0.73rem", fontWeight: 600, color: "#1d4ed8", background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 999, padding: "1px 8px", display: "inline-block" }}>
+                            {txn.note}
+                          </div>
+                        )}
+                      </div>
+                      <span style={{ fontWeight: 700, color: "#15803d", flexShrink: 0 }}>{fmtINR(txn.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Add-ons */}

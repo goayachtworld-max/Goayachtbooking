@@ -7,6 +7,12 @@ import { sendNotification } from "../services/notification.service.js";
 import { notifyBookingStatus } from "../services/bookingWhatsApp.service.js";
 import { logBooking } from "../services/bookingHistory.service.js";
 
+const isTripCompletedIST = (b) => {
+  if (!b?.date || !b?.endTime) return false;
+  const ymd = b.date instanceof Date ? b.date.toISOString().split("T")[0] : String(b.date).split("T")[0];
+  return new Date(`${ymd}T${b.endTime}:00+05:30`) < new Date();
+};
+
 export const createTransactionAndUpdateBooking = async (req, res, next) => {
   const session = await mongoose.startSession();
 
@@ -14,13 +20,26 @@ export const createTransactionAndUpdateBooking = async (req, res, next) => {
   let populatedBooking = null;
   let statusBefore = null; // booking.status before this request (to detect a real cancellation)
 
-  const { bookingId, type, amount, paymentProof, status, skipWhatsApp } = req.body;
+  const { bookingId, type, amount, paymentProof, status, skipWhatsApp, note } = req.body;
 
-  // Staff are view-only. The one exception: the advance payment on the booking they have JUST created.
+  // Staff are view-only, except:
+  // 1) recording advance payment on a booking they JUST created (< 10 min)
+  // 2) recording payment / confirming status on a completed, non-cancelled company booking
   if (req.user.type === "onsite") {
-    const own = await BookingModel.findById(bookingId).select("employeeId createdAt").lean();
+    const own = await BookingModel.findById(bookingId)
+      .select("employeeId createdAt company status date endTime")
+      .lean();
     const justCreated = own && Date.now() - new Date(own.createdAt).getTime() < 10 * 60 * 1000;
-    if (!(type === "advance" && !status && own && String(own.employeeId) === String(req.user.id) && justCreated)) {
+    const isInitialAdvance =
+      type === "advance" && !status && own && String(own.employeeId) === String(req.user.id) && justCreated;
+    const isCompletedTripPayment =
+      own &&
+      (req.user.company || []).map(String).includes(String(own.company)) &&
+      own.status !== "cancelled" &&
+      isTripCompletedIST(own) &&
+      (!status || status === "confirmed" || status === own.status);
+
+    if (!isInitialAdvance && !isCompletedTripPayment) {
       session.endSession();
       return res.status(403).json({ success: false, message: "Staff have view-only access to bookings" });
     }
@@ -41,6 +60,7 @@ export const createTransactionAndUpdateBooking = async (req, res, next) => {
             type,
             employeeId,
             amount,
+            note: typeof note === "string" ? note.trim() : "",
             paymentProof: req.cloudinaryUrl || paymentProof,
             date: new Date().toISOString(),
           },
@@ -121,6 +141,7 @@ export const createTransactionAndUpdateBooking = async (req, res, next) => {
     populatedBooking,
     "payment",
     `${type} payment ₹${Number(amount).toLocaleString("en-IN")} recorded` +
+      (transaction?.note ? ` (${transaction.note})` : "") +
       (populatedBooking?.status && populatedBooking.status !== statusBefore ? `; Status: ${statusBefore} → ${populatedBooking.status}` : "")
   );
 
@@ -181,13 +202,14 @@ ${formattedDate} ${populatedBooking.startTime} – ${populatedBooking.endTime}`,
 export const createTransaction = async (req, res, next) => {
   try {
     const employeeId = req.user.id; // ✅ take employeeId from authMiddleware token
-    const { bookingId, amount, type, paymentProof } = req.body;
+    const { bookingId, amount, type, paymentProof, note } = req.body;
 
     // ✅ Create Transaction
     const transaction = await TransactionModel.create({
       bookingId,
       type,
       amount,
+      note: typeof note === "string" ? note.trim() : "",
       paymentProof: req.cloudinaryUrl || paymentProof,
       employeeId,
       date: new Date(),
@@ -238,44 +260,41 @@ export const updateTransaction = async (req, res, next) => {
   console.log("🔵 [updateTransaction] HIT — params:", req.params, "body:", req.body);
   try {
     const { id } = req.params;
-    const { amount: newAmount } = req.body;
-
-    console.log("🔵 [updateTransaction] id:", id, "newAmount:", newAmount, "type:", typeof newAmount);
-
-    if (newAmount === undefined || newAmount === null || Number(newAmount) < 0) {
-      console.log("🔴 [updateTransaction] Invalid amount — rejected");
-      return res.status(400).json({ error: "Invalid amount" });
-    }
+    const { amount: incomingAmount, note: incomingNote } = req.body;
 
     // 1️⃣ Fetch transaction
     const transaction = await TransactionModel.findById(id);
-    console.log("🔵 [updateTransaction] transaction found:", transaction ? `id=${transaction._id} amount=${transaction.amount}` : "NULL");
     if (!transaction) {
       return res.status(404).json({ error: "Transaction not found" });
     }
 
     const oldAmount = transaction.amount;
-    const diff = Number(newAmount) - oldAmount;
-    console.log("🔵 [updateTransaction] oldAmount:", oldAmount, "diff:", diff);
+    const oldNote   = transaction.note || "";
+    const newAmount = incomingAmount !== undefined && incomingAmount !== null ? Number(incomingAmount) : oldAmount;
+
+    if (isNaN(newAmount) || newAmount < 0) {
+      return res.status(400).json({ error: "Invalid amount" });
+    }
+
+    const diff = newAmount - oldAmount;
 
     // 2️⃣ Fetch booking
     const booking = await BookingModel.findById(transaction.bookingId);
-    console.log("🔵 [updateTransaction] booking found:", booking ? `id=${booking._id} pendingAmount=${booking.pendingAmount}` : "NULL");
     if (!booking) {
       return res.status(404).json({ error: "Booking not found" });
     }
 
     const newPending = booking.pendingAmount - diff;
-    console.log("🔵 [updateTransaction] newPending will be:", newPending);
     if (newPending < 0) {
-      console.log("🔴 [updateTransaction] Would exceed quoted — rejected");
       return res.status(400).json({ error: "Edited amount would exceed the quoted amount" });
     }
 
     // 3️⃣ Save transaction
-    transaction.amount = Number(newAmount);
+    transaction.amount = newAmount;
+    if (incomingNote !== undefined) {
+      transaction.note = String(incomingNote).trim().slice(0, 300);
+    }
     const savedTxn = await transaction.save();
-    console.log("✅ [updateTransaction] transaction saved — new amount:", savedTxn.amount);
 
     // 4️⃣ Update booking
     const updatedBooking = await BookingModel.findByIdAndUpdate(
@@ -283,9 +302,17 @@ export const updateTransaction = async (req, res, next) => {
       { $inc: { pendingAmount: -diff } },
       { new: true }
     );
-    console.log("✅ [updateTransaction] booking updated — new pendingAmount:", updatedBooking?.pendingAmount);
 
-    logBooking(req, updatedBooking, "payment", `Payment edited: ₹${Number(oldAmount).toLocaleString("en-IN")} → ₹${Number(newAmount).toLocaleString("en-IN")}`);
+    const logParts = [];
+    if (diff !== 0) {
+      logParts.push(`Payment edited: ₹${Number(oldAmount).toLocaleString("en-IN")} → ₹${Number(newAmount).toLocaleString("en-IN")}`);
+    }
+    if (incomingNote !== undefined && savedTxn.note !== oldNote) {
+      logParts.push(savedTxn.note ? `Payment note: ${savedTxn.note}` : "Payment note cleared");
+    }
+    if (logParts.length) {
+      logBooking(req, updatedBooking, "payment", logParts.join("; "));
+    }
 
     return res.status(200).json({
       success: true,

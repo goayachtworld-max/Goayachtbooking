@@ -26,6 +26,12 @@ const transactionSchema = new mongoose.Schema({
     required: true,
     min: 0
   },
+  note: {
+    type: String,
+    trim: true,
+    maxlength: 300,
+    default: ''
+  },
   date: {
     type: Date,
     default: Date.now // capture transaction time automatically

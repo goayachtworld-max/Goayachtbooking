@@ -256,7 +256,7 @@ function App() {
 
             <Route path="/update-booking" element={
               <ProtectedRoute user={user}>
-                {["admin", "backdesk"].includes(role) ? <UpdateBooking /> : <NotFound />}
+                {["admin", "backdesk", "onsite"].includes(role) ? <UpdateBooking /> : <NotFound />}
               </ProtectedRoute>
             } />
 
