@@ -98,6 +98,7 @@ const blank = (companyId) => ({
 
 const fromLead = (l) => ({
   company: l.company,
+  assignedTo: String(l.assignedTo?._id || l.assignedTo || l.createdBy?._id || l.createdBy || ""),
   phone: l.phone || "",
   customerName: l.customerName || "",
   adults: l.adults ? String(l.adults) : "",
@@ -135,6 +136,8 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [dupWarn, setDupWarn] = useState("");
+  const [bookingWarn, setBookingWarn] = useState("");
+  const dupReqRef = useRef(0);
   const [showMore, setShowMore] = useState(
     editing && !!(lead.altPhone || lead.email)
   );
@@ -212,6 +215,7 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
     setForm(blank(companies.length === 1 ? companies[0]._id : form.company));
     setError("");
     setDupWarn("");
+    setBookingWarn("");
     initialFollowUp.current = "";
     followUpTouched.current = false;
     setCustomOn(false);
@@ -219,23 +223,63 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
     nameRef.current?.focus();
   };
 
-  const checkDuplicate = async () => {
-    setDupWarn("");
-    if (form.phone.replace(/\D/g, "").length < 10) return;
+  const checkDuplicate = async (phoneArg = form.phone) => {
+    const digits = String(phoneArg || "").replace(/\D/g, "");
+    if (digits.length < 10) {
+      setDupWarn("");
+      setBookingWarn("");
+      return;
+    }
+    const mine = ++dupReqRef.current;
     try {
-      const res = await checkLeadDuplicateAPI(form.phone, editing ? lead._id : undefined, token);
+      const cid = editing ? lead.company : form.company;
+      const res = await checkLeadDuplicateAPI(phoneArg, editing ? lead._id : undefined, token, cid);
+      if (mine !== dupReqRef.current) return;
+
       const m = res.data?.matches || [];
       if (m.length) {
         const first = m[0];
+        const statusLabel = STATUS_META[first.status]?.label || first.status;
+        const ownerPart = first.assigneeName && !first.isOwn ? ` · Owner: ${first.assigneeName}` : "";
         setDupWarn(
-          `You already have an open lead for this number: ${first.customerName || "no name"} (${STATUS_META[first.status]?.label || first.status}).` +
-            (m.length > 1 ? ` +${m.length - 1} more.` : "")
+          `Open lead already exists for this number: ${first.customerName || "no name"} (${statusLabel}${ownerPart})` +
+            (m.length > 1 ? ` +${m.length - 1} more` : "") +
+            "."
         );
+      } else {
+        setDupWarn("");
+      }
+
+      const b = res.data?.bookingMatches || [];
+      if (b.length) {
+        const first = b[0];
+        const when = first.date ? formatYmd(first.date, false) : "";
+        setBookingWarn(
+          `Active booking already exists for this number: ${first.customerName || "Customer"}` +
+            (first.yachtName ? ` · ${first.yachtName}` : "") +
+            (when ? ` on ${when}` : "") +
+            (first.status ? ` (${first.status})` : "") +
+            (b.length > 1 ? ` +${b.length - 1} more` : "") +
+            "."
+        );
+      } else {
+        setBookingWarn("");
       }
     } catch {
       /* a failed check must never block saving */
     }
   };
+
+  useEffect(() => {
+    const digits = String(form.phone || "").replace(/\D/g, "");
+    if (digits.length < 10) {
+      setDupWarn("");
+      setBookingWarn("");
+      return;
+    }
+    const t = setTimeout(() => { checkDuplicate(form.phone); }, 350);
+    return () => clearTimeout(t);
+  }, [form.phone, form.company]);
 
   const numOr = (v, empty) => (v === "" ? empty : Number(v));
 
@@ -276,7 +320,12 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
       email: form.email,
     };
     if (!editing && multiCompany) payload.company = form.company;
-    if (!editing && isAdmin && form.assignedTo) payload.assignedTo = form.assignedTo;
+    const origAssignee = editing
+      ? String(lead.assignedTo?._id || lead.assignedTo || lead.createdBy?._id || lead.createdBy || "")
+      : "";
+    if (isAdmin && form.assignedTo && (!editing || form.assignedTo !== origAssignee)) {
+      payload.assignedTo = form.assignedTo;
+    }
     // Re-sending an unchanged follow-up date would re-arm today's reminder, so only send changes
     if (editing ? form.nextFollowUp !== initialFollowUp.current : !!form.nextFollowUp) {
       payload.nextFollowUpAt = form.nextFollowUp || null;
@@ -369,21 +418,37 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
                 <input ref={nameRef} className={styles.fInp} value={form.customerName} onChange={set("customerName")} maxLength={100} placeholder="Customer name" autoComplete="off" />
               </Field>
               <Field label="Contact">
-                <input className={styles.fInp} type="tel" inputMode="tel" value={form.phone} onChange={set("phone")} onBlur={checkDuplicate} placeholder="+91 00000 00000" required />
+                <input className={styles.fInp} type="tel" inputMode="tel" value={form.phone} onChange={set("phone")} onBlur={() => checkDuplicate(form.phone)} placeholder="+91 00000 00000" required />
                 {dupWarn && <div className={styles.fWarnMsg}>⚠ {dupWarn}</div>}
+                {bookingWarn && <div className={styles.fWarnMsg}>⚠ {bookingWarn}</div>}
               </Field>
-              {!editing && isAdmin && assignable.length > 0 && (
-                <Field label="Assign to">
-                  <select className={styles.fInp} value={form.assignedTo} onChange={set("assignedTo")}>
-                    <option value="">Myself (default)</option>
-                    {assignable.map((p) => (
-                      <option key={p._id} value={p._id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              )}
+              {isAdmin && (assignable.length > 0 || (editing && form.assignedTo)) && (() => {
+                const hasSelected = assignable.some((p) => String(p._id) === String(form.assignedTo));
+                const assignOptions =
+                  editing && form.assignedTo && !hasSelected
+                    ? [
+                        {
+                          _id: form.assignedTo,
+                          name:
+                            (meta?.people || []).find((p) => String(p._id) === String(form.assignedTo))?.name ||
+                            "Current assignee",
+                        },
+                        ...assignable,
+                      ]
+                    : assignable;
+                return (
+                  <Field label="Assign to">
+                    <select className={styles.fInp} value={form.assignedTo} onChange={set("assignedTo")}>
+                      {!editing && <option value="">Myself (default)</option>}
+                      {assignOptions.map((p) => (
+                        <option key={p._id} value={p._id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                );
+              })()}
             </Panel>
 
             {/* ── Booking details ── */}

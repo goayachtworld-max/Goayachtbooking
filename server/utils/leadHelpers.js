@@ -45,6 +45,21 @@ export const normalisePhone = (raw) => {
   return s;
 };
 
+/** All stored phone representations (+91, 91, 0, plain 10-digit) to match Leads & Customers reliably. */
+export const phoneVariants = (raw) => {
+  const norm = normalisePhone(raw);
+  if (!norm) return [];
+  const cleanRaw = String(raw).trim().replace(/[\s\-().]/g, "");
+  const set = new Set([norm]);
+  if (cleanRaw) set.add(cleanRaw);
+  if (/^\d{10}$/.test(norm)) {
+    set.add(`+91${norm}`);
+    set.add(`91${norm}`);
+    set.add(`0${norm}`);
+  }
+  return [...set];
+};
+
 /**
  * Locked decision: "flexible" means +/- N days around the preferred date.
  * Returns the inclusive range the customer can do.

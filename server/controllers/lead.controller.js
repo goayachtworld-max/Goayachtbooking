@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { LeadModel } from "../models/lead.model.js";
 import { BookingModel } from "../models/booking.model.js";
+import { CustomerModel } from "../models/customer.model.js";
 import { YachtModel } from "../models/yacht.model.js";
 import { CompanyModel } from "../models/company.model.js";
 import { EmployeeModel } from "../models/employee.model.js";
@@ -17,6 +18,7 @@ import {
   startOfTodayIST,
   escapeRegex,
   normalisePhone,
+  phoneVariants,
   parseFollowUp,
   todayIST,
 } from "../utils/leadHelpers.js";
@@ -157,11 +159,15 @@ const assigneeIn = (ids) => [{ assignedTo: { $in: ids } }, { assignedTo: null, c
 const ownScope = (req, extra = {}) => {
   const me = toOid(req.user.id);
   const base = { company: { $in: userCompanyIds(req) }, isDeleted: { $ne: true }, ...extra };
-  if (req.user.type === "admin") return base;
+  if (req.user.type === "admin") {
+    const backdeskIds = req.leadBackdeskIds || [];
+    if (!backdeskIds.length) return base;
+    return { ...base, $and: [...(base.$and || []), { createdBy: { $nin: backdeskIds } }] };
+  }
   if (req.user.type === "onsite") {
     const admins = req.leadAdminIds || [];
     // $and keeps this apart from the search $or used by the list
-    return { ...base, $and: [{ $or: [{ createdBy: me }, ...assigneeIn([me, ...admins])] }] };
+    return { ...base, $and: [...(base.$and || []), { $or: [{ createdBy: me }, ...assigneeIn([me, ...admins])] }] };
   }
   return { ...base, createdBy: me };
 };
@@ -228,8 +234,12 @@ export const getMeta = async (req, res) => {
       .select("name company capacity sailStartTime sailEndTime duration specialSlotTimes")
       .sort({ name: 1 })
       .lean(),
-    // names of everyone in the user's companies, so a lead's assignee can be shown by name
-    EmployeeModel.find({ company: { $in: ids }, status: { $ne: "inactive" } })
+    // Team members (admin & onsite) for assignee display/dropdowns; agents see only themselves
+    EmployeeModel.find(
+      req.user.type === "backdesk"
+        ? { _id: req.user.id }
+        : { company: { $in: ids }, status: { $ne: "inactive" }, type: { $in: ["admin", "onsite"] } }
+    )
       .select("name type company")
       .sort({ name: 1 })
       .lean(),
@@ -311,6 +321,25 @@ export const createLead = async (req, res) => {
   if (assignedUser) pushActivity(lead, "system", `Assigned to ${assignedUser.name}`);
   await lead.save();
 
+  if (newlyAssignedOnsite) {
+    (async () => {
+      const actor = await EmployeeModel.findById(req.user.id).select("name").lean();
+      const actorName = actor?.name || "Admin";
+      await sendLeadNotification({
+        company: lead.company,
+        recipients: [newlyAssignedOnsite._id],
+        title: "New lead assigned",
+        message:
+          `${actorName} assigned lead ${leadDisplay(lead)}` +
+          (lead.preferredDate ? ` · Date: ${prettyDate(lead.preferredDate)}` : "") +
+          " to you",
+        type: "lead_assigned",
+        leadId: lead._id,
+        actorId: req.user.id,
+      });
+    })().catch((err) => console.error("[leads] notification failed:", err.message));
+  }
+
   console.log(`[leads] created ${lead._id} by ${req.user.id}`);
   const wasAssignedToOther = assignedUser && String(assignedUser._id) !== String(req.user.id);
   notifyLeadChange(req, lead, {
@@ -326,24 +355,188 @@ export const createLead = async (req, res) => {
   res.status(201).json({ success: true, lead: decorate(lead) });
 };
 
-/* ───────────────────────── duplicate check ───────────────────────── */
+/* ───────────────────────── duplicate & cross check ───────────────────────── */
 
-// Looks ONLY at the caller's own open leads, so it can never reveal anyone else's.
+// Checks open Leads and active Bookings matching the phone number:
+// - Admin & Staff (onsite): checks Admin + Staff entries only (never Agent/backdesk entries)
+// - Agent (backdesk): checks ONLY the Agent's own leads (createdBy: me) and own bookings (employeeId: me)
 export const checkDuplicate = async (req, res) => {
-  const phone = normalisePhone(req.query.phone);
-  if (!phone) return res.json({ success: true, matches: [] });
+  const variants = phoneVariants(req.query.phone);
+  if (!variants.length) return res.json({ success: true, matches: [], bookingMatches: [] });
 
-  const filter = ownScope(req, { phone, status: { $in: OPEN_STATUSES } });
-  if (req.query.excludeId && mongoose.isValidObjectId(req.query.excludeId)) {
-    filter._id = { $ne: toOid(req.query.excludeId) };
+  const userCompanies = userCompanyIds(req);
+  const wantedCompany =
+    req.query.companyId && mongoose.isValidObjectId(req.query.companyId)
+      ? toOid(req.query.companyId)
+      : null;
+  const companyIds =
+    wantedCompany && userCompanies.some((c) => String(c) === String(wantedCompany))
+      ? [wantedCompany]
+      : userCompanies;
+
+  if (!companyIds.length) return res.json({ success: true, matches: [], bookingMatches: [] });
+
+  const isAgent = req.user.type === "backdesk";
+  const me = toOid(req.user.id);
+  const backdeskIds = req.leadBackdeskIds || [];
+
+  const leadFilter = {
+    company: { $in: companyIds },
+    isDeleted: { $ne: true },
+    status: { $in: OPEN_STATUSES },
+    $or: [{ phone: { $in: variants } }, { altPhone: { $in: variants } }],
+  };
+  if (isAgent) {
+    leadFilter.createdBy = me;
+  } else if (backdeskIds.length) {
+    leadFilter.createdBy = { $nin: backdeskIds };
   }
-  const matches = await LeadModel.find(filter)
-    .select("customerName status preferredDate createdAt")
-    .sort({ createdAt: -1 })
-    .limit(5)
+  if (req.query.excludeId && mongoose.isValidObjectId(req.query.excludeId)) {
+    leadFilter._id = { $ne: toOid(req.query.excludeId) };
+  }
+
+  const [rawLeads, matchedCustomers] = await Promise.all([
+    LeadModel.find(leadFilter)
+      .populate("assignedTo", "name")
+      .populate("createdBy", "name")
+      .select("customerName status preferredDate createdAt assignedTo createdBy")
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .lean(),
+    CustomerModel.find({
+      company: { $in: companyIds },
+      $or: [{ contact: { $in: variants } }, { alternateContact: { $in: variants } }],
+    })
+      .select("_id name contact")
+      .lean(),
+  ]);
+
+  const matches = rawLeads.map((l) => ({
+    _id: l._id,
+    customerName: l.customerName || "",
+    status: l.status,
+    preferredDate: l.preferredDate || "",
+    createdAt: l.createdAt,
+    assigneeName: l.assignedTo?.name || l.createdBy?.name || "",
+    isOwn: String(l.assignedTo?._id || l.createdBy?._id || "") === String(req.user.id),
+  }));
+
+  let bookingMatches = [];
+  if (matchedCustomers.length > 0) {
+    const today = todayIST();
+    const now = new Date();
+    const bookingFilter = {
+      company: { $in: companyIds },
+      customerId: { $in: matchedCustomers.map((c) => c._id) },
+      status: { $ne: "cancelled" },
+      date: { $gte: new Date(`${today}T00:00:00.000Z`) },
+    };
+    if (isAgent) {
+      bookingFilter.employeeId = me;
+    } else if (backdeskIds.length) {
+      bookingFilter.employeeId = { $nin: backdeskIds };
+    }
+
+    const rawBookings = await BookingModel.find(bookingFilter)
+      .populate("yachtId", "name")
+      .populate("customerId", "name contact")
+      .populate("employeeId", "name")
+      .select("date startTime endTime status yachtId customerId employeeId")
+      .sort({ date: 1, startTime: 1 })
+      .limit(10)
+      .lean();
+
+    bookingMatches = rawBookings
+      .map((b) => {
+        const dateYmd = b.date ? new Date(b.date).toISOString().slice(0, 10) : "";
+        const isCompleted = Boolean(dateYmd && b.endTime && new Date(`${dateYmd}T${b.endTime}:00+05:30`) < now);
+        return {
+          _id: b._id,
+          customerName: b.customerId?.name || "",
+          yachtName: b.yachtId?.name || "",
+          employeeName: b.employeeId?.name || "",
+          date: dateYmd,
+          startTime: b.startTime || "",
+          endTime: b.endTime || "",
+          status: b.status,
+          isUpcoming: Boolean(dateYmd && !isCompleted),
+        };
+      })
+      .filter((b) => b.isUpcoming)
+      .slice(0, 5);
+  }
+
+  res.json({ success: true, matches, bookingMatches });
+};
+
+/**
+ * Auto-convert matching open Leads when a booking is created:
+ * - Agent (backdesk) booking: converts ONLY that Agent's own open leads
+ * - Admin / Staff booking: converts ONLY Admin + Staff open leads (never Agent leads)
+ */
+export const autoConvertLeadsForBooking = async (req, { companyId, phones = [], booking }) => {
+  const variantSet = new Set();
+  phones.forEach((p) => phoneVariants(p).forEach((v) => variantSet.add(v)));
+  const variants = [...variantSet];
+  if (!variants.length || !companyId || !booking?._id) return 0;
+
+  const backdeskIds = await EmployeeModel.find({ company: companyId, type: "backdesk" }).distinct("_id");
+  const backdeskSet = new Set(backdeskIds.map(String));
+  const bookingOwnerId = String(booking.employeeId || req.user.id);
+  const isAgentFlow = req.user?.type === "backdesk" || backdeskSet.has(bookingOwnerId);
+
+  const now = new Date();
+  const leadQuery = {
+    company: companyId,
+    isDeleted: { $ne: true },
+    status: { $in: OPEN_STATUSES },
+    convertedBookingId: null,
+    $or: [{ phone: { $in: variants } }, { altPhone: { $in: variants } }],
+  };
+  if (isAgentFlow) {
+    leadQuery.createdBy = toOid(req.user?.type === "backdesk" ? req.user.id : bookingOwnerId);
+  } else if (backdeskIds.length) {
+    leadQuery.createdBy = { $nin: backdeskIds };
+  }
+
+  const matching = await LeadModel.find(leadQuery)
+    .select("_id")
     .lean();
 
-  res.json({ success: true, matches });
+  let convertedCount = 0;
+  for (const row of matching) {
+    const updated = await LeadModel.findOneAndUpdate(
+      { _id: row._id, status: { $in: OPEN_STATUSES }, convertedBookingId: null },
+      {
+        $set: {
+          status: "converted",
+          convertedBookingId: booking._id,
+          convertedAt: now,
+        },
+        $push: {
+          activities: {
+            type: "status",
+            text: "Auto-converted: booking created for this phone number",
+            at: now,
+          },
+        },
+      },
+      { new: true }
+    );
+    if (!updated) continue;
+    convertedCount++;
+    if (!isAgentFlow) {
+      notifyLeadChange(req, updated, {
+        title: "Lead converted to booking",
+        type: "lead_converted",
+        message: (actorName) =>
+          `${actorName} created a booking — lead ${leadDisplay(updated)} marked as Converted`,
+        notifyAdmins: req.user?.type !== "admin",
+        notifyAssignee: true,
+      });
+    }
+  }
+  return convertedCount;
 };
 
 /* ───────────────────────── list ───────────────────────── */
@@ -711,6 +904,28 @@ export const updateLead = async (req, res) => {
     lead.lastReminderOn = undefined; // a new date should be reminded again
   }
 
+  let newlyAssignedOnsite = null;
+  if (has("assignedTo")) {
+    const currentAssignee = String(lead.assignedTo || lead.createdBy);
+    if (String(b.assignedTo) !== currentAssignee) {
+      if (req.user.type !== "admin") throw httpError(403, "Only an admin can assign leads");
+      const assignee = await EmployeeModel.findOne({
+        _id: b.assignedTo,
+        company: lead.company,
+        type: { $in: ["admin", "onsite"] },
+        status: { $ne: "inactive" },
+      }).select("name type");
+      if (!assignee) throw httpError(400, "That person cannot be given this lead");
+      lead.assignedTo = assignee._id;
+      if (lead.activities.length < MAX_ACTIVITIES) {
+        lead.activities.push({ type: "system", text: `Assigned to ${assignee.name}` });
+      }
+      if (assignee.type === "onsite" && String(assignee._id) !== String(req.user.id)) {
+        newlyAssignedOnsite = assignee;
+      }
+    }
+  }
+
   // Checks that need the merged result
   if (typeof lead.budgetMin === "number" && typeof lead.budgetMax === "number" && lead.budgetMin > lead.budgetMax) {
     throw httpError(400, "Maximum budget must be at least the minimum budget");
@@ -729,6 +944,25 @@ export const updateLead = async (req, res) => {
   }
 
   await lead.save();
+
+  if (newlyAssignedOnsite) {
+    (async () => {
+      const actor = await EmployeeModel.findById(req.user.id).select("name").lean();
+      const actorName = actor?.name || "Admin";
+      await sendLeadNotification({
+        company: lead.company,
+        recipients: [newlyAssignedOnsite._id],
+        title: "New lead assigned",
+        message:
+          `${actorName} assigned lead ${leadDisplay(lead)}` +
+          (lead.preferredDate ? ` · Date: ${prettyDate(lead.preferredDate)}` : "") +
+          " to you",
+        type: "lead_assigned",
+        leadId: lead._id,
+        actorId: req.user.id,
+      });
+    })().catch((err) => console.error("[leads] notification failed:", err.message));
+  }
 
   const afterFollowUpYmd = lead.nextFollowUpAt ? istDateText(lead.nextFollowUpAt) : "";
   const afterPax = Number(lead.adults || 0) + Number(lead.kids || 0);
@@ -868,6 +1102,25 @@ export const updateLeadStatus = async (req, res) => {
 
   await lead.save();
 
+  if (newlyAssignedOnsite) {
+    (async () => {
+      const actor = await EmployeeModel.findById(req.user.id).select("name").lean();
+      const actorName = actor?.name || "Admin";
+      await sendLeadNotification({
+        company: lead.company,
+        recipients: [newlyAssignedOnsite._id],
+        title: "New lead assigned",
+        message:
+          `${actorName} assigned lead ${leadDisplay(lead)}` +
+          (lead.preferredDate ? ` · Date: ${prettyDate(lead.preferredDate)}` : "") +
+          " to you",
+        type: "lead_assigned",
+        leadId: lead._id,
+        actorId: req.user.id,
+      });
+    })().catch((err) => console.error("[leads] notification failed:", err.message));
+  }
+
   const fromLabel = STATUS_LABELS[from] || from;
   const toLabel = STATUS_LABELS[lead.status] || lead.status;
   let statusAction = `changed status (${fromLabel} → ${toLabel})`;
@@ -941,6 +1194,25 @@ export const addQuotation = async (req, res) => {
   );
 
   await lead.save();
+
+  if (newlyAssignedOnsite) {
+    (async () => {
+      const actor = await EmployeeModel.findById(req.user.id).select("name").lean();
+      const actorName = actor?.name || "Admin";
+      await sendLeadNotification({
+        company: lead.company,
+        recipients: [newlyAssignedOnsite._id],
+        title: "New lead assigned",
+        message:
+          `${actorName} assigned lead ${leadDisplay(lead)}` +
+          (lead.preferredDate ? ` · Date: ${prettyDate(lead.preferredDate)}` : "") +
+          " to you",
+        type: "lead_assigned",
+        leadId: lead._id,
+        actorId: req.user.id,
+      });
+    })().catch((err) => console.error("[leads] notification failed:", err.message));
+  }
   notifyLeadChange(req, lead, {
     title: `Quotation #${version} sent`,
     message: (actorName) =>
@@ -989,6 +1261,25 @@ export const addActivity = async (req, res) => {
   }
 
   await lead.save();
+
+  if (newlyAssignedOnsite) {
+    (async () => {
+      const actor = await EmployeeModel.findById(req.user.id).select("name").lean();
+      const actorName = actor?.name || "Admin";
+      await sendLeadNotification({
+        company: lead.company,
+        recipients: [newlyAssignedOnsite._id],
+        title: "New lead assigned",
+        message:
+          `${actorName} assigned lead ${leadDisplay(lead)}` +
+          (lead.preferredDate ? ` · Date: ${prettyDate(lead.preferredDate)}` : "") +
+          " to you",
+        type: "lead_assigned",
+        leadId: lead._id,
+        actorId: req.user.id,
+      });
+    })().catch((err) => console.error("[leads] notification failed:", err.message));
+  }
 
   const activityMeta = {
     note: { title: "New note on lead", verb: "added a note on" },
@@ -1092,6 +1383,25 @@ export const deleteLead = async (req, res) => {
   lead.deletedAt = new Date();
   lead.nextFollowUpAt = null;
   await lead.save();
+
+  if (newlyAssignedOnsite) {
+    (async () => {
+      const actor = await EmployeeModel.findById(req.user.id).select("name").lean();
+      const actorName = actor?.name || "Admin";
+      await sendLeadNotification({
+        company: lead.company,
+        recipients: [newlyAssignedOnsite._id],
+        title: "New lead assigned",
+        message:
+          `${actorName} assigned lead ${leadDisplay(lead)}` +
+          (lead.preferredDate ? ` · Date: ${prettyDate(lead.preferredDate)}` : "") +
+          " to you",
+        type: "lead_assigned",
+        leadId: lead._id,
+        actorId: req.user.id,
+      });
+    })().catch((err) => console.error("[leads] notification failed:", err.message));
+  }
   console.log(`[leads] deleted ${lead._id} by ${req.user.id}`);
   notifyLeadChange(req, lead, {
     title: "Lead deleted",
@@ -1263,6 +1573,25 @@ export const assignLead = async (req, res) => {
       lead.activities.push({ type: "system", text: `Assigned to ${assignee.name}` });
     }
     await lead.save();
+
+  if (newlyAssignedOnsite) {
+    (async () => {
+      const actor = await EmployeeModel.findById(req.user.id).select("name").lean();
+      const actorName = actor?.name || "Admin";
+      await sendLeadNotification({
+        company: lead.company,
+        recipients: [newlyAssignedOnsite._id],
+        title: "New lead assigned",
+        message:
+          `${actorName} assigned lead ${leadDisplay(lead)}` +
+          (lead.preferredDate ? ` · Date: ${prettyDate(lead.preferredDate)}` : "") +
+          " to you",
+        type: "lead_assigned",
+        leadId: lead._id,
+        actorId: req.user.id,
+      });
+    })().catch((err) => console.error("[leads] notification failed:", err.message));
+  }
   }
   if (assignee.type === "onsite" && current !== String(assignee._id)) {
     (async () => {

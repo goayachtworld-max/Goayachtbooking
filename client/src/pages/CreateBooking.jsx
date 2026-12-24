@@ -14,7 +14,8 @@ import { toast } from "react-hot-toast";
 import { createTransactionAndUpdateBooking } from "../services/operations/transactionAPI";
 import { getEmployeesForBookingAPI } from "../services/operations/employeeAPI";
 import YachtSelect from "../components/YachtSelect";
-import { convertLeadAPI } from "../services/operations/leadAPI";
+import { convertLeadAPI, checkLeadDuplicateAPI } from "../services/operations/leadAPI";
+import { formatBookingDate } from "../utils/formatDate";
 
 function CreateBooking() {
   const navigate = useNavigate();
@@ -55,6 +56,9 @@ function CreateBooking() {
 
   const [customerSuggestions, setCustomerSuggestions] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [crossLeadWarn, setCrossLeadWarn] = useState("");
+  const [crossBookingWarn, setCrossBookingWarn] = useState("");
+  const crossCheckReqRef = useRef(0);
   const typingTimeoutRef = useRef(null);
   const sendWaRef = useRef(false); // which submit button was pressed: false = create only, true = create + WhatsApp
   const originalSlotRef = useRef({ start: "", end: "" }); // stores the clean slot times before any custom override
@@ -542,6 +546,13 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
       }
 
       toast.success(isQuotationNow ? "Quotation created successfully!" : "Booking created successfully!");
+      if (!prefill.leadId && response.data?.convertedLeadsCount > 0) {
+        toast.success(
+          response.data.convertedLeadsCount === 1
+            ? "Matching open lead marked as Converted"
+            : `${response.data.convertedLeadsCount} matching open leads marked as Converted`
+        );
+      }
 
       // Only trigger transaction for normal bookings, NOT quotations
       if (!isQuotationNow && response.data.success && formData.advanceAmount > 0) {
@@ -601,6 +612,66 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
       }
     }, 500);
   };
+
+  const runCrossCheck = async (phoneVal) => {
+    if (prefill.leadId) return; // already converting an explicit lead
+    const digits = String(phoneVal || "").replace(/\D/g, "");
+    if (digits.length < 10) {
+      setCrossLeadWarn("");
+      setCrossBookingWarn("");
+      return;
+    }
+    const mine = ++crossCheckReqRef.current;
+    try {
+      const token = localStorage.getItem("authToken");
+      const yachtCompany = yachts.find((y) => (y.id || y._id) === formData.yachtId)?.company;
+      const res = await checkLeadDuplicateAPI(phoneVal, undefined, token, yachtCompany);
+      if (mine !== crossCheckReqRef.current) return;
+
+      const leads = res?.data?.matches || [];
+      if (leads.length > 0) {
+        const first = leads[0];
+        const statusMap = { new: "New", contacted: "Contacted", follow_up: "Follow-up", quotation_sent: "Quotation Sent" };
+        const st = statusMap[first.status] || first.status;
+        const ownerPart = first.assigneeName ? ` · Assigned to ${first.assigneeName}` : "";
+        const datePart = first.preferredDate ? ` · Date: ${formatBookingDate(first.preferredDate, "")}` : "";
+        setCrossLeadWarn(
+          `Open lead exists for this number: ${first.customerName || "No name"} (${st}${ownerPart}${datePart})` +
+            (leads.length > 1 ? ` +${leads.length - 1} more` : "") +
+            ". Creating this booking will mark it as Converted."
+        );
+      } else {
+        setCrossLeadWarn("");
+      }
+
+      const activeBookings = res?.data?.bookingMatches || [];
+      if (activeBookings.length > 0) {
+        const b = activeBookings[0];
+        const dt = b.date ? formatBookingDate(b.date, "") : "";
+        setCrossBookingWarn(
+          `Active booking already exists: ${b.yachtName || "Yacht"}${dt ? ` on ${dt}` : ""} (${b.status}${b.employeeName ? ` · by ${b.employeeName}` : ""})` +
+            (activeBookings.length > 1 ? ` +${activeBookings.length - 1} more` : "") +
+            "."
+        );
+      } else {
+        setCrossBookingWarn("");
+      }
+    } catch {
+      /* never block booking creation */
+    }
+  };
+
+  useEffect(() => {
+    if (prefill.leadId) return;
+    const digits = String(formData.contact || "").replace(/\D/g, "");
+    if (digits.length < 10) {
+      setCrossLeadWarn("");
+      setCrossBookingWarn("");
+      return;
+    }
+    const t = setTimeout(() => { runCrossCheck(formData.contact); }, 350);
+    return () => clearTimeout(t);
+  }, [formData.contact, formData.yachtId, prefill.leadId]);
 
   const handleCustomerSelect = (customer) => {
     setFormData((p) => ({
@@ -879,7 +950,17 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
                   <div className="cb-f">
                     <label className="cb-lbl">Contact</label>
                     <input className="cb-inp" type="tel" name="contact" value={formData.contact}
-                      onChange={handleChange} required placeholder="+91 00000 00000" />
+                      onChange={handleChange} onBlur={() => runCrossCheck(formData.contact)} required placeholder="+91 00000 00000" />
+                    {crossLeadWarn && (
+                      <div style={{ marginTop: 6, padding: "6px 10px", borderRadius: 8, background: "#fffbeb", border: "1px solid #fcd34d", color: "#92400e", fontSize: 11.5, fontWeight: 600, lineHeight: 1.4 }}>
+                        ⚠ {crossLeadWarn}
+                      </div>
+                    )}
+                    {crossBookingWarn && (
+                      <div style={{ marginTop: 6, padding: "6px 10px", borderRadius: 8, background: "#eff6ff", border: "1px solid #bfdbfe", color: "#1e40af", fontSize: 11.5, fontWeight: 600, lineHeight: 1.4 }}>
+                        ℹ {crossBookingWarn}
+                      </div>
+                    )}
                   </div>
 
                   <div className="cb-f">

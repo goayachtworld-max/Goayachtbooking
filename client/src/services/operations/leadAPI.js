@@ -36,8 +36,12 @@ export const convertLeadAPI = (id, bookingId, token) =>
 export const deleteLeadAPI = (id, token) =>
   apiConnector("DELETE", lead.BY_ID_API(id), null, auth(token));
 
-export const checkLeadDuplicateAPI = (phone, excludeId, token) =>
-  apiConnector("GET", lead.CHECK_DUPLICATE_API, null, auth(token), { phone, excludeId });
+export const checkLeadDuplicateAPI = (phone, excludeId, token, companyId) =>
+  apiConnector("GET", lead.CHECK_DUPLICATE_API, null, auth(token), {
+    phone,
+    ...(excludeId ? { excludeId } : {}),
+    ...(companyId ? { companyId } : {}),
+  });
 
 export const getLeadSummaryAPI = (params, token) =>
   apiConnector("GET", lead.SUMMARY_API, null, auth(token), params);

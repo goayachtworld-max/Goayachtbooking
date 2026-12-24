@@ -193,7 +193,10 @@ export const createLeadSchema = z
 /* ───────────── edit (every field optional) ───────────── */
 
 export const updateLeadSchema = z
-  .object(leadFields)
+  .object({
+    assignedTo: z.preprocess(blankToUndef, objectId("Assignee").optional()),
+    ...leadFields,
+  })
   .partial()
   .superRefine(crossChecks);
 

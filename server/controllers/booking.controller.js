@@ -9,6 +9,7 @@ import { EmployeeModel } from "../models/employee.model.js";
 import { BookingHistoryModel } from "../models/bookingHistory.model.js";
 import { logBooking, diffText } from "../services/bookingHistory.service.js";
 import { syncDayLayout } from "../utils/daySlots.js";
+import { autoConvertLeadsForBooking } from "./lead.controller.js";
 import {
   notifyBookingStatus,
   notifyBookingUpdated,
@@ -198,8 +199,21 @@ export const createBooking = async (req, res, next) => {
     // (skipped when the user chose "Create" without WhatsApp)
     if (!skipWhatsApp) notifyBookingStatus(booking._id, { initial: true });
 
+    // Auto-convert any open lead in this company with a matching customer phone number
+    let convertedLeadsCount = 0;
+    try {
+      const cust = await CustomerModel.findById(customerId).select("contact alternateContact").lean();
+      convertedLeadsCount = await autoConvertLeadsForBooking(req, {
+        companyId,
+        phones: [cust?.contact, cust?.alternateContact].filter(Boolean),
+        booking,
+      });
+    } catch (leadErr) {
+      console.error("Auto-convert matching lead failed (booking still created):", leadErr);
+    }
+
     logBooking(req, booking, "created", `Booking created as ${booking.status}`);
-    res.status(201).json({ success: true, booking });
+    res.status(201).json({ success: true, booking, convertedLeadsCount });
   } catch (err) {
     console.error("Create booking error:", err);
     next(err);

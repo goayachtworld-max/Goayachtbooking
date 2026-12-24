@@ -12,9 +12,18 @@ export const leadAccess = async (req, res, next) => {
     });
   }
   try {
-    // Staff (onsite) also see the leads that belong to the admins of their company
-    if (type === "onsite") {
-      req.leadAdminIds = await EmployeeModel.find({ type: "admin", company: { $in: req.user.company || [] } }).distinct("_id");
+    const companyFilter = { company: { $in: req.user.company || [] } };
+    if (type === "admin") {
+      // Admin sees Admin + Staff leads, never Agent (backdesk) leads
+      req.leadBackdeskIds = await EmployeeModel.find({ ...companyFilter, type: "backdesk" }).distinct("_id");
+    } else if (type === "onsite") {
+      // Staff (onsite) also see the leads that belong to the admins of their company, never Agent (backdesk) leads
+      const [admins, backdesk] = await Promise.all([
+        EmployeeModel.find({ ...companyFilter, type: "admin" }).distinct("_id"),
+        EmployeeModel.find({ ...companyFilter, type: "backdesk" }).distinct("_id"),
+      ]);
+      req.leadAdminIds = admins;
+      req.leadBackdeskIds = backdesk;
     }
     next();
   } catch (err) {
