@@ -321,25 +321,6 @@ export const createLead = async (req, res) => {
   if (assignedUser) pushActivity(lead, "system", `Assigned to ${assignedUser.name}`);
   await lead.save();
 
-  if (newlyAssignedOnsite) {
-    (async () => {
-      const actor = await EmployeeModel.findById(req.user.id).select("name").lean();
-      const actorName = actor?.name || "Admin";
-      await sendLeadNotification({
-        company: lead.company,
-        recipients: [newlyAssignedOnsite._id],
-        title: "New lead assigned",
-        message:
-          `${actorName} assigned lead ${leadDisplay(lead)}` +
-          (lead.preferredDate ? ` · Date: ${prettyDate(lead.preferredDate)}` : "") +
-          " to you",
-        type: "lead_assigned",
-        leadId: lead._id,
-        actorId: req.user.id,
-      });
-    })().catch((err) => console.error("[leads] notification failed:", err.message));
-  }
-
   console.log(`[leads] created ${lead._id} by ${req.user.id}`);
   const wasAssignedToOther = assignedUser && String(assignedUser._id) !== String(req.user.id);
   notifyLeadChange(req, lead, {
@@ -1102,25 +1083,6 @@ export const updateLeadStatus = async (req, res) => {
 
   await lead.save();
 
-  if (newlyAssignedOnsite) {
-    (async () => {
-      const actor = await EmployeeModel.findById(req.user.id).select("name").lean();
-      const actorName = actor?.name || "Admin";
-      await sendLeadNotification({
-        company: lead.company,
-        recipients: [newlyAssignedOnsite._id],
-        title: "New lead assigned",
-        message:
-          `${actorName} assigned lead ${leadDisplay(lead)}` +
-          (lead.preferredDate ? ` · Date: ${prettyDate(lead.preferredDate)}` : "") +
-          " to you",
-        type: "lead_assigned",
-        leadId: lead._id,
-        actorId: req.user.id,
-      });
-    })().catch((err) => console.error("[leads] notification failed:", err.message));
-  }
-
   const fromLabel = STATUS_LABELS[from] || from;
   const toLabel = STATUS_LABELS[lead.status] || lead.status;
   let statusAction = `changed status (${fromLabel} → ${toLabel})`;
@@ -1195,24 +1157,6 @@ export const addQuotation = async (req, res) => {
 
   await lead.save();
 
-  if (newlyAssignedOnsite) {
-    (async () => {
-      const actor = await EmployeeModel.findById(req.user.id).select("name").lean();
-      const actorName = actor?.name || "Admin";
-      await sendLeadNotification({
-        company: lead.company,
-        recipients: [newlyAssignedOnsite._id],
-        title: "New lead assigned",
-        message:
-          `${actorName} assigned lead ${leadDisplay(lead)}` +
-          (lead.preferredDate ? ` · Date: ${prettyDate(lead.preferredDate)}` : "") +
-          " to you",
-        type: "lead_assigned",
-        leadId: lead._id,
-        actorId: req.user.id,
-      });
-    })().catch((err) => console.error("[leads] notification failed:", err.message));
-  }
   notifyLeadChange(req, lead, {
     title: `Quotation #${version} sent`,
     message: (actorName) =>
@@ -1261,25 +1205,6 @@ export const addActivity = async (req, res) => {
   }
 
   await lead.save();
-
-  if (newlyAssignedOnsite) {
-    (async () => {
-      const actor = await EmployeeModel.findById(req.user.id).select("name").lean();
-      const actorName = actor?.name || "Admin";
-      await sendLeadNotification({
-        company: lead.company,
-        recipients: [newlyAssignedOnsite._id],
-        title: "New lead assigned",
-        message:
-          `${actorName} assigned lead ${leadDisplay(lead)}` +
-          (lead.preferredDate ? ` · Date: ${prettyDate(lead.preferredDate)}` : "") +
-          " to you",
-        type: "lead_assigned",
-        leadId: lead._id,
-        actorId: req.user.id,
-      });
-    })().catch((err) => console.error("[leads] notification failed:", err.message));
-  }
 
   const activityMeta = {
     note: { title: "New note on lead", verb: "added a note on" },
@@ -1384,24 +1309,6 @@ export const deleteLead = async (req, res) => {
   lead.nextFollowUpAt = null;
   await lead.save();
 
-  if (newlyAssignedOnsite) {
-    (async () => {
-      const actor = await EmployeeModel.findById(req.user.id).select("name").lean();
-      const actorName = actor?.name || "Admin";
-      await sendLeadNotification({
-        company: lead.company,
-        recipients: [newlyAssignedOnsite._id],
-        title: "New lead assigned",
-        message:
-          `${actorName} assigned lead ${leadDisplay(lead)}` +
-          (lead.preferredDate ? ` · Date: ${prettyDate(lead.preferredDate)}` : "") +
-          " to you",
-        type: "lead_assigned",
-        leadId: lead._id,
-        actorId: req.user.id,
-      });
-    })().catch((err) => console.error("[leads] notification failed:", err.message));
-  }
   console.log(`[leads] deleted ${lead._id} by ${req.user.id}`);
   notifyLeadChange(req, lead, {
     title: "Lead deleted",
@@ -1573,25 +1480,6 @@ export const assignLead = async (req, res) => {
       lead.activities.push({ type: "system", text: `Assigned to ${assignee.name}` });
     }
     await lead.save();
-
-  if (newlyAssignedOnsite) {
-    (async () => {
-      const actor = await EmployeeModel.findById(req.user.id).select("name").lean();
-      const actorName = actor?.name || "Admin";
-      await sendLeadNotification({
-        company: lead.company,
-        recipients: [newlyAssignedOnsite._id],
-        title: "New lead assigned",
-        message:
-          `${actorName} assigned lead ${leadDisplay(lead)}` +
-          (lead.preferredDate ? ` · Date: ${prettyDate(lead.preferredDate)}` : "") +
-          " to you",
-        type: "lead_assigned",
-        leadId: lead._id,
-        actorId: req.user.id,
-      });
-    })().catch((err) => console.error("[leads] notification failed:", err.message));
-  }
   }
   if (assignee.type === "onsite" && current !== String(assignee._id)) {
     (async () => {
