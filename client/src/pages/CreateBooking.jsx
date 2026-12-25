@@ -411,6 +411,24 @@ function CreateBooking() {
     runningCost &&
     Number(formData.totalAmount) < runningCost;
 
+  const activeTokenValue = isQuotation ? formData.tokenAmount : formData.advanceAmount;
+  const activeTokenNum = Number(activeTokenValue);
+  const totalAmountNum = Number(formData.totalAmount);
+  const isTokenNegative =
+    activeTokenValue !== "" && !Number.isNaN(activeTokenNum) && activeTokenNum < 0;
+  const isTokenExceedsTotal =
+    activeTokenValue !== "" &&
+    !Number.isNaN(activeTokenNum) &&
+    activeTokenNum > 0 &&
+    (formData.totalAmount === "" || (!Number.isNaN(totalAmountNum) && activeTokenNum > totalAmountNum));
+  const tokenErrorMsg = isTokenNegative
+    ? "⚠ Amount cannot be negative"
+    : isTokenExceedsTotal
+      ? formData.totalAmount !== ""
+        ? `⚠ ${isQuotation ? "Token amount" : "Advance"} cannot exceed booking amount ₹${totalAmountNum.toLocaleString("en-IN")}`
+        : `⚠ Enter booking amount before adding ${isQuotation ? "token amount" : "advance"}`
+      : "";
+
   const isCapacityExceeded =
     formData.numPeople &&
     yachts.find((y) => (y.id || y._id) === formData.yachtId)?.capacity &&
@@ -426,6 +444,24 @@ function CreateBooking() {
       const token = localStorage.getItem("authToken");
       // Recompute fresh inside handler — avoids stale closure from render
       const isQuotationNow = prefill.source === "bookings" && formData.bookingStatus !== "confirmed";
+
+      const rawTokenInput = isQuotationNow ? formData.tokenAmount : formData.advanceAmount;
+      if (rawTokenInput !== "") {
+        const tokenNum = Number(rawTokenInput);
+        const totalNum = Number(formData.totalAmount || 0);
+        if (tokenNum < 0) {
+          setError(`${isQuotationNow ? "Token amount" : "Advance"} cannot be negative.`);
+          setLoading(false);
+          return;
+        }
+        if (tokenNum > totalNum) {
+          setError(
+            `${isQuotationNow ? "Token amount" : "Advance"} (₹${tokenNum.toLocaleString("en-IN")}) cannot exceed booking amount (₹${totalNum.toLocaleString("en-IN")}).`
+          );
+          setLoading(false);
+          return;
+        }
+      }
 
       const selectedYacht = yachts.find((y) => (y.id || y._id) === formData.yachtId);
       if (!selectedYacht) {
@@ -1263,16 +1299,21 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
                   {isQuotation ? (
                     <div className="cb-f">
                       <label className="cb-lbl">Token Amount <span style={{ color: "#b0bec5", textTransform: "lowercase", fontWeight: 400 }}>opt.</span></label>
-                      <input className="cb-inp" type="number" name="tokenAmount" value={formData.tokenAmount}
+                      <input className={`cb-inp ${isTokenNegative || isTokenExceedsTotal ? "err" : ""}`} type="number" name="tokenAmount" min={0} max={formData.totalAmount || undefined} value={formData.tokenAmount}
                         onChange={handleChange} placeholder="₹ 0" />
-                      <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 4 }}>Amount customer should pay as token to confirm</div>
+                      {tokenErrorMsg ? (
+                        <div className="cb-err-msg">{tokenErrorMsg}</div>
+                      ) : (
+                        <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 4 }}>Amount customer should pay as token to confirm</div>
+                      )}
                     </div>
                   ) : (
                     <>
                       <div className="cb-f">
                         <label className="cb-lbl">Advance <span style={{ color: "#b0bec5", textTransform: "lowercase", fontWeight: 400 }}>opt.</span></label>
-                        <input className="cb-inp" type="number" name="advanceAmount" value={formData.advanceAmount}
+                        <input className={`cb-inp ${isTokenNegative || isTokenExceedsTotal ? "err" : ""}`} type="number" name="advanceAmount" min={0} max={formData.totalAmount || undefined} value={formData.advanceAmount}
                           onChange={handleChange} placeholder="₹ 0" />
+                        {tokenErrorMsg && <div className="cb-err-msg">{tokenErrorMsg}</div>}
                       </div>
                       {Number(formData.advanceAmount) > 0 && (
                         <div className="cb-f cb-span2">
@@ -1364,10 +1405,10 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
             {/* Same two buttons for confirmed, pending and quotation (a pending booking made from the Bookings page) */}
             <div className="cb-submit-row">
               {/* first = default for the Enter key, so it must be the one that sends nothing */}
-              <button type="submit" className="cb-submit cb-submit-plain" disabled={loading} onClick={() => { sendWaRef.current = false; }}>
+              <button type="submit" className="cb-submit cb-submit-plain" disabled={loading || isTokenNegative || isTokenExceedsTotal} onClick={() => { sendWaRef.current = false; }}>
                 {loading && !sendWaRef.current ? "Creating…" : isQuotation ? "📋 Create Quotation" : "✓ Create Booking"}
               </button>
-              <button type="submit" className="cb-submit cb-submit-wa" disabled={loading} onClick={() => { sendWaRef.current = true; }}>
+              <button type="submit" className="cb-submit cb-submit-wa" disabled={loading || isTokenNegative || isTokenExceedsTotal} onClick={() => { sendWaRef.current = true; }}>
                 {loading && sendWaRef.current ? "Creating…" : isQuotation ? "💬 Create Quotation & Send WhatsApp" : "💬 Create & Send WhatsApp"}
               </button>
             </div>

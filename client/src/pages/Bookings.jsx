@@ -1,4 +1,4 @@
-import { PAID_ADDONS, paidLines, passPaidLines } from "../utils/addons";
+import { PAID_ADDONS, paidLines, passPaidLines, isPaidLine } from "../utils/addons";
 import { formatBookingDate } from "../utils/formatDate";
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -544,6 +544,51 @@ function Bookings({ user }) {
     setFilterEmployee("");
     setSelectedMonth("");
     navigate("/bookings", { replace: true });
+  };
+
+  const copyBookingSummary = (booking) => {
+    const sanitizeText = (text = "") =>
+      text
+        .replace(/\u2022|\u2023|\u25E6/g, "-")
+        .replace(/\u200B|\u200C|\u200D|\uFEFF/g, "")
+        .replace(/\r\n/g, "\n")
+        .replace(/\n{2,}/g, "\n")
+        .trim();
+    const extraDetails = sanitizeText(booking.extraDetails || "");
+    const noteMatch = extraDetails.match(/(?:^|\n)Notes:\s*/);
+    const servicesRaw = noteMatch ? extraDetails.slice(0, noteMatch.index) : extraDetails;
+    const notesRaw = noteMatch ? extraDetails.slice(noteMatch.index + noteMatch[0].length) : "";
+
+    const serviceItems = servicesRaw
+      .split("\n")
+      .map((l) => l.replace(/^[-*•]\s*/, "").trim())
+      .filter((l) => l && !/^inclusions\s*(\/\s*services)?\s*:?$/i.test(l));
+
+    const paidServices = serviceItems.filter((i) => isPaidLine(i));
+    const inclusions = serviceItems.filter((i) => !isPaidLine(i));
+    const notes = notesRaw.split("\n").map((l) => l.trim()).filter(Boolean).join("\n");
+
+    const parts = [
+      `Ticket Number: ${booking._id.slice(-5).toUpperCase()}`,
+      `Yacht Name: ${booking.yachtId?.name || ""}`,
+      `Booking Name: ${booking.customerId?.name || ""}`,
+      `Phone Number: ${booking.customerId?.contact || ""}`,
+      `Date: ${formatBookingDate(booking.date, "")}`,
+      `Time: ${to12HourFormat(booking.startTime)} - ${to12HourFormat(booking.endTime)}`,
+      `#Pax: ${booking.numPeople}`,
+      `Balance Amount: ${booking.pendingAmount}`,
+    ];
+    if (inclusions.length) {
+      parts.push(`\nExtra Inclusions:\n${inclusions.map((i) => `* ${i}`).join("\n")}`);
+    }
+    if (paidServices.length) {
+      parts.push(`\nExtra Add On's Services:\n${paidServices.map((i) => `* ${i}`).join("\n")}`);
+    }
+    if (notes) {
+      parts.push(`\nNotes:\n* ${notes.replace(/\n/g, "\n* ")}`);
+    }
+    navigator.clipboard.writeText(parts.join("\n"));
+    toast.success("Booking summary copied!");
   };
 
   const generateBoardingPass = (booking) => {
@@ -1319,19 +1364,7 @@ Goa Yacht World`;
                             {isBookingCompleted(booking) ? `Total ₹${booking.quotedAmount}` : `Balance ₹${booking.pendingAmount}`}
                           </span>
                         </div>
-                        <button title="Copy summary" onClick={() => {
-                          const sanitizeText = (t = "") => t.replace(/\u2022|\u2023|\u25E6/g,"-").replace(/\u200B|\u200C|\u200D|\uFEFF/g,"").replace(/\r\n/g,"\n").replace(/\n{2,}/g,"\n").trim();
-                          const extraDetails = sanitizeText(booking.extraDetails || "");
-                          const lines = extraDetails.split("\n").map(l=>l.trim()).filter(Boolean);
-                          const INCLUDED_KEYS = ["Soft Drink","Ice Cube","Water Bottles","Bluetooth Speaker","Captain","Snacks"];
-                          const inclusions = lines.filter(i => INCLUDED_KEYS.some(k=>i.includes(k)));
-                          const paidServices = paidLines(extraDetails);
-                          const parts = [`Ticket Number: ${booking._id.slice(-5).toUpperCase()}`,`Yacht Name: ${booking.yachtId?.name || ""}`,`Booking Name: ${booking.customerId?.name || ""}`,`Phone Number: ${booking.customerId?.contact || ""}`,`Date: ${formatBookingDate(booking.date, "")}`,`Time: ${to12HourFormat(booking.startTime)} - ${to12HourFormat(booking.endTime)}`,`#Pax: ${booking.numPeople}`,`Balance Amount: ${booking.pendingAmount}`];
-                          if (inclusions.length) parts.push(`\nExtra Inclusions:\n${inclusions.map(i=>`* ${i.replace(/^[-*]\s*/,"").trim()}`).join("\n")}`);
-                          if (paidServices.length) parts.push(`Extra Add On's Services:\n${paidServices.map(i=>`* ${i.replace(/^[-*]\s*/,"").trim()}`).join("\n")}`);
-                          navigator.clipboard.writeText(parts.join("\n"));
-                          toast.success("Booking summary copied!");
-                        }} style={{ width: 26, height: 26, borderRadius: "50%", border: "1.5px solid #e2e8f0", background: "#f8fafc", color: "#94a3b8", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 }}>
+                        <button title="Copy summary" onClick={() => copyBookingSummary(booking)} style={{ width: 26, height: 26, borderRadius: "50%", border: "1.5px solid #e2e8f0", background: "#f8fafc", color: "#94a3b8", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 }}>
                           <Copy size={12} />
                         </button>
                       </div>
@@ -1451,38 +1484,7 @@ Goa Yacht World`;
                           🚤 <b>Yacht:</b> {booking.yachtId?.name}
                           <button
                             title="Copy booking summary"
-                            onClick={() => {
-                              const sanitizeText = (text = "") =>
-                                text
-                                  .replace(/\u2022|\u2023|\u25E6/g, "-")
-                                  .replace(/\u200B|\u200C|\u200D|\uFEFF/g, "")
-                                  .replace(/\r\n/g, "\n")
-                                  .replace(/\n{2,}/g, "\n")
-                                  .trim();
-                              const extraDetails = sanitizeText(booking.extraDetails || "");
-                              const lines = extraDetails.split("\n").map((l) => l.trim()).filter(Boolean);
-                              const INCLUDED_KEYS = ["Soft Drink", "Ice Cube", "Water Bottles", "Bluetooth Speaker", "Captain", "Snacks"];
-                              const inclusions = lines.filter((i) => INCLUDED_KEYS.some((k) => i.includes(k)));
-                              const paidServices = paidLines(extraDetails);
-                              const parts = [
-                                `Ticket Number: ${booking._id.slice(-5).toUpperCase()}`,
-                                `Yacht Name: ${booking.yachtId?.name || ""}`,
-                                `Booking Name: ${booking.customerId?.name || ""}`,
-                                `Phone Number: ${booking.customerId?.contact || ""}`,
-                                `Date: ${formatBookingDate(booking.date, "")}`,
-                                `Time: ${to12HourFormat(booking.startTime)} - ${to12HourFormat(booking.endTime)}`,
-                                `#Pax: ${booking.numPeople}`,
-                                `Balance Amount: ${booking.pendingAmount}`,
-                              ];
-                              if (inclusions.length) {
-                                parts.push(`\nExtra Inclusions:\n${inclusions.map((i) => `* ${i.replace(/^[-*]\s*/, "").trim()}`).join("\n")}`);
-                              }
-                              if (paidServices.length) {
-                                parts.push(`Extra Add On's Services:\n${paidServices.map((i) => `* ${i.replace(/^[-*]\s*/, "").trim()}`).join("\n")}`);
-                              }
-                              navigator.clipboard.writeText(parts.join("\n"));
-                              toast.success("Booking summary copied!");
-                            }}
+                            onClick={() => copyBookingSummary(booking)}
                             style={{ background: "none", border: "none", padding: "0 0 0 2px", cursor: "pointer", color: "#6c757d", lineHeight: 1, verticalAlign: "middle", flexShrink: 0 }}
                           >
                             <Copy size={12} />
