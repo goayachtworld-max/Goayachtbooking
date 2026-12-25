@@ -134,6 +134,7 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
   const initialFollowUp = useRef(editing ? followUpYmd(lead) : "");
   const followUpTouched = useRef(editing); // once the user sets/clears it, stop auto-filling
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [error, setError] = useState("");
   const [dupWarn, setDupWarn] = useState("");
   const [bookingWarn, setBookingWarn] = useState("");
@@ -285,6 +286,7 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
 
   const submit = async (e) => {
     e.preventDefault();
+    if (savingRef.current) return;
     setError("");
 
     if (!editing && multiCompany && !form.company) {
@@ -331,6 +333,7 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
       payload.nextFollowUpAt = form.nextFollowUp || null;
     }
 
+    savingRef.current = true;
     setSaving(true);
     try {
       const res = editing
@@ -339,6 +342,7 @@ export default function LeadForm({ lead, meta, onClose, onSaved }) {
       toast.success(editing ? "Lead updated" : "Lead saved");
       onSaved(res.data.lead);
     } catch (err) {
+      savingRef.current = false;
       setError(errorMessage(err, "Could not save the lead"));
     } finally {
       setSaving(false);

@@ -249,6 +249,25 @@ export const getMeta = async (req, res) => {
 
 /* ───────────────────────── create ───────────────────────── */
 
+// Prevents accidental duplicate leads from double-taps, network retries, or concurrent requests
+const RECENT_LEAD_DUP_WINDOW_MS = 30 * 1000;
+const inFlightLeadCreates = new Map();
+
+const findRecentDuplicateLead = ({ company, userId, b }) =>
+  LeadModel.findOne({
+    company,
+    createdBy: userId,
+    isDeleted: { $ne: true },
+    phone: b.phone,
+    customerName: b.customerName || "",
+    preferredDate: b.preferredDate || null,
+    bookingTime: b.bookingTime || null,
+    yachtPreference: b.yachtPreference ? toOid(b.yachtPreference) : null,
+    adults: b.adults || 0,
+    kids: b.kids || 0,
+    createdAt: { $gte: new Date(Date.now() - RECENT_LEAD_DUP_WINDOW_MS) },
+  }).sort({ createdAt: -1 });
+
 export const createLead = async (req, res) => {
   const b = req.body;
   const companies = req.user.company || [];
@@ -283,57 +302,80 @@ export const createLead = async (req, res) => {
     assignedTo = assignedUser._id;
   }
 
-  const flexible = b.flexible === true;
-  const lead = new LeadModel({
-    company,
-    createdBy: req.user.id,
-    assignedTo,
-    customerName: b.customerName || "",
-    phone: b.phone,
-    altPhone: b.altPhone || undefined,
-    email: b.email || undefined,
-    adults: b.adults || 0,
-    kids: b.kids || 0, // pax is worked out from adults + kids by the model
-    occasion: b.occasion || "",
-    occasionOther: b.occasion === "Other" ? b.occasionOther || "" : "",
-    packageInterest: b.packageInterest || "",
-    requirements: b.requirements || "",
-    preferredDate: b.preferredDate || undefined,
-    bookingTime: b.bookingTime || undefined,
-    bookingEndTime: b.bookingTime ? b.bookingEndTime || undefined : undefined,
-    flexible,
-    flexibleDays: flexible ? b.flexibleDays || 0 : 0,
-    timePreference: b.timePreference || "",
-    durationHours: typeof b.durationHours === "number" ? b.durationHours : undefined,
-    budgetMin: typeof b.budgetMin === "number" ? b.budgetMin : undefined,
-    budgetMax: typeof b.budgetMax === "number" ? b.budgetMax : undefined,
-    source: b.source || "Other",
-    status: "new",
-  });
-
-  if (b.yachtPreference) {
-    lead.yachtPreference = b.yachtPreference;
-    lead.yachtPreferenceName = await resolveYachtName(b.yachtPreference, company);
+  const inflightKey = `${req.user.id}:${company}:${b.phone}`;
+  while (inFlightLeadCreates.has(inflightKey)) {
+    try { await inFlightLeadCreates.get(inflightKey); } catch { /* ignore earlier failed attempt */ }
   }
-  if (b.nextFollowUpAt) lead.nextFollowUpAt = parseFollowUp(b.nextFollowUpAt);
 
-  pushActivity(lead, "system", "Lead created");
-  if (assignedUser) pushActivity(lead, "system", `Assigned to ${assignedUser.name}`);
-  await lead.save();
-
-  console.log(`[leads] created ${lead._id} by ${req.user.id}`);
-  const wasAssignedToOther = assignedUser && String(assignedUser._id) !== String(req.user.id);
-  notifyLeadChange(req, lead, {
-    title: wasAssignedToOther ? "New lead assigned" : "New lead created",
-    type: wasAssignedToOther ? "lead_assigned" : "lead_created",
-    message: (actorName) =>
-      (wasAssignedToOther
-        ? `${actorName} assigned lead ${leadDisplay(lead)} to you`
-        : `${actorName} created lead for ${leadDisplay(lead)}`) +
-      (lead.preferredDate ? ` · Date: ${prettyDate(lead.preferredDate)}` : "") +
-      (lead.yachtPreferenceName ? ` · ${lead.yachtPreferenceName}` : ""),
+  let releaseInflight;
+  const inflightPromise = new Promise((resolve) => {
+    releaseInflight = resolve;
   });
-  res.status(201).json({ success: true, lead: decorate(lead) });
+  inFlightLeadCreates.set(inflightKey, inflightPromise);
+
+  try {
+    const recentDup = await findRecentDuplicateLead({ company, userId: req.user.id, b });
+    if (recentDup) {
+      return res.status(200).json({ success: true, lead: decorate(recentDup), deduplicated: true });
+    }
+
+    const flexible = b.flexible === true;
+    const lead = new LeadModel({
+      company,
+      createdBy: req.user.id,
+      assignedTo,
+      customerName: b.customerName || "",
+      phone: b.phone,
+      altPhone: b.altPhone || undefined,
+      email: b.email || undefined,
+      adults: b.adults || 0,
+      kids: b.kids || 0, // pax is worked out from adults + kids by the model
+      occasion: b.occasion || "",
+      occasionOther: b.occasion === "Other" ? b.occasionOther || "" : "",
+      packageInterest: b.packageInterest || "",
+      requirements: b.requirements || "",
+      preferredDate: b.preferredDate || undefined,
+      bookingTime: b.bookingTime || undefined,
+      bookingEndTime: b.bookingTime ? b.bookingEndTime || undefined : undefined,
+      flexible,
+      flexibleDays: flexible ? b.flexibleDays || 0 : 0,
+      timePreference: b.timePreference || "",
+      durationHours: typeof b.durationHours === "number" ? b.durationHours : undefined,
+      budgetMin: typeof b.budgetMin === "number" ? b.budgetMin : undefined,
+      budgetMax: typeof b.budgetMax === "number" ? b.budgetMax : undefined,
+      source: b.source || "Other",
+      status: "new",
+    });
+
+    if (b.yachtPreference) {
+      lead.yachtPreference = b.yachtPreference;
+      lead.yachtPreferenceName = await resolveYachtName(b.yachtPreference, company);
+    }
+    if (b.nextFollowUpAt) lead.nextFollowUpAt = parseFollowUp(b.nextFollowUpAt);
+
+    pushActivity(lead, "system", "Lead created");
+    if (assignedUser) pushActivity(lead, "system", `Assigned to ${assignedUser.name}`);
+    await lead.save();
+
+    console.log(`[leads] created ${lead._id} by ${req.user.id}`);
+    const wasAssignedToOther = assignedUser && String(assignedUser._id) !== String(req.user.id);
+    notifyLeadChange(req, lead, {
+      title: wasAssignedToOther ? "New lead assigned" : "New lead created",
+      type: wasAssignedToOther ? "lead_assigned" : "lead_created",
+      message: (actorName) =>
+        (wasAssignedToOther
+          ? `${actorName} assigned lead ${leadDisplay(lead)} to you`
+          : `${actorName} created lead for ${leadDisplay(lead)}`) +
+        (lead.preferredDate ? ` · Date: ${prettyDate(lead.preferredDate)}` : "") +
+        (lead.yachtPreferenceName ? ` · ${lead.yachtPreferenceName}` : ""),
+    });
+    res.status(201).json({ success: true, lead: decorate(lead) });
+  } finally {
+    if (inFlightLeadCreates.get(inflightKey) === inflightPromise) {
+      inFlightLeadCreates.delete(inflightKey);
+    }
+    releaseInflight();
+  }
 };
 
 /* ───────────────────────── duplicate & cross check ───────────────────────── */

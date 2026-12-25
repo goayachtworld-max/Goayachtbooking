@@ -83,16 +83,93 @@ export const snapshot = (booking, yachtName) => ({
   startTime: booking.startTime,
   endTime: booking.endTime,
   numPeople: booking.numPeople,
-  extraDetails: booking.extraDetails,
+  extraDetails: booking.extraDetails ?? "",
   quotedAmount: booking.quotedAmount,
   tokenAmount: booking.tokenAmount,
 });
 
 const differs = (a, b) => a !== undefined && b !== undefined && String(a ?? "") !== String(b ?? "");
 
+const cleanServiceLine = (l = "") => l.replace(/^[-*•]\s*/, "").trim();
+
+const extractExtrasParts = (extraDetails = "") => {
+  const extra = sanitizeText(extraDetails || "");
+  if (!extra) return { inclusions: [], paidServices: [], otherServices: [], notes: "" };
+
+  const noteMatch = extra.match(/(?:^|\n)Notes:\s*/);
+  const servicesRaw = noteMatch ? extra.slice(0, noteMatch.index) : extra;
+  const notesRaw = noteMatch ? extra.slice(noteMatch.index + noteMatch[0].length) : "";
+
+  const cleanLines = servicesRaw
+    .split("\n")
+    .map(cleanServiceLine)
+    .filter((l) => l && !/^inclusions\s*(\/\s*services)?\s*:?$/i.test(l));
+
+  const inclusions = [];
+  const paidServices = [];
+  const otherServices = [];
+
+  for (const item of cleanLines) {
+    if (isPaidService(item)) {
+      paidServices.push(item);
+    } else if (INCLUSION_KEYS.some((k) => item.toLowerCase().includes(k.toLowerCase()))) {
+      inclusions.push(item);
+    } else {
+      otherServices.push(item);
+    }
+  }
+
+  const notes = notesRaw
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join("\n");
+
+  return { inclusions, paidServices, otherServices, notes };
+};
+
+const diffStringLists = (beforeArr = [], afterArr = []) => {
+  const prevSet = new Set(beforeArr.map((x) => x.toLowerCase()));
+  const nextSet = new Set(afterArr.map((x) => x.toLowerCase()));
+  return {
+    added: afterArr.filter((x) => !prevSet.has(x.toLowerCase())),
+    removed: beforeArr.filter((x) => !nextSet.has(x.toLowerCase())),
+  };
+};
+
+const diffExtras = (beforeRaw = "", afterRaw = "") => {
+  const before = extractExtrasParts(beforeRaw);
+  const after = extractExtrasParts(afterRaw);
+  const lines = [];
+
+  const incDiff = diffStringLists(before.inclusions, after.inclusions);
+  if (incDiff.added.length) lines.push(`Inclusions Added: ${incDiff.added.join(", ")}`);
+  if (incDiff.removed.length) lines.push(`Inclusions Removed: ${incDiff.removed.join(", ")}`);
+
+  const extDiff = diffStringLists(
+    [...before.paidServices, ...before.otherServices],
+    [...after.paidServices, ...after.otherServices]
+  );
+  if (extDiff.added.length) lines.push(`Extras Added: ${extDiff.added.join(", ")}`);
+  if (extDiff.removed.length) lines.push(`Extras Removed: ${extDiff.removed.join(", ")}`);
+
+  const oneLine = (s) => s.replace(/\s*\n\s*/g, "; ").trim();
+  const prevNote = oneLine(before.notes);
+  const nextNote = oneLine(after.notes);
+  if (!prevNote && nextNote) {
+    lines.push(`Note Added: ${nextNote}`);
+  } else if (prevNote && !nextNote) {
+    lines.push(`Note Removed: ${prevNote}`);
+  } else if (prevNote !== nextNote) {
+    lines.push(`Note Updated: ${prevNote} → ${nextNote}`);
+  }
+
+  return lines;
+};
+
 /**
  * Compares two snapshots and returns human lines, e.g.
- *   ["Trip Date: 10 Nov 2026 → 12 Nov 2026", "Group Size: 5 Pax → 6 Pax"]
+ *   ["Trip Date: 10-Nov-2026 → 12-Nov-2026", "Extras Added: Cake", "Note Updated: ..."]
  * Only keys present in BOTH snapshots are compared.
  */
 export const buildChanges = (before = {}, after = {}, { includeAmounts = false } = {}) => {
@@ -113,7 +190,7 @@ export const buildChanges = (before = {}, after = {}, { includeAmounts = false }
     lines.push(`Group Size: ${before.numPeople} Pax → ${after.numPeople} Pax`);
   }
   if (differs(before.extraDetails, after.extraDetails)) {
-    lines.push("Inclusions / notes have been updated");
+    lines.push(...diffExtras(before.extraDetails, after.extraDetails));
   }
   if (includeAmounts) {
     if (differs(before.quotedAmount, after.quotedAmount)) {
@@ -156,15 +233,12 @@ const PAID_SERVICE_KEYS = ["drone", "dslr", "ballo", "real flower", "artificial 
 const isPaidService = (line) => PAID_SERVICE_KEYS.some((k) => line.toLowerCase().includes(k)) || /\b(dj|food)\b/i.test(line);
 
 const parseExtras = (extraDetails) => {
-  const extra = sanitizeText(extraDetails || "");
-  const lines = extra.split("\n").map((l) => l.trim()).filter(Boolean);
-  const bullets = (arr) => arr.map((i) => `* ${i.replace(/^-/, "").trim()}`).join("\n");
-  const inclusions = lines.filter((i) => INCLUSION_KEYS.some((k) => i.includes(k)));
-  const paidServices = extra.split("Notes:")[0].split("\n").map((l) => l.trim()).filter(Boolean).filter(isPaidService);
-  const notes = extra.includes("Notes:") ? extra.split("Notes:").slice(1).join("Notes:").trim() : "";
+  const { inclusions, paidServices, otherServices, notes } = extractExtrasParts(extraDetails);
+  const bullets = (arr) => arr.map((i) => `* ${i}`).join("\n");
+  const allExtras = [...paidServices, ...otherServices];
   return (
     (inclusions.length ? `\n\nExtra Inclusions:\n${bullets(inclusions)}` : "") +
-    (paidServices.length ? `\n\nExtra Add On's Services:\n${bullets(paidServices)}` : "") +
+    (allExtras.length ? `\n\nExtra Add On's Services:\n${bullets(allExtras)}` : "") +
     (notes ? `\n\nNotes:\n* ${notes.replace(/\n/g, "\n* ")}` : "")
   );
 };
@@ -258,19 +332,28 @@ export const buildCancelledMessage = (b) => {
   );
 };
 
-export const buildUpdatedMessage = (b, changeLines, { showAmounts = false } = {}) => {
+export const buildUpdatedMessage = (b, changeLines) => {
   const name = b.customerId?.name || "Customer";
   const company = b.company?.name || "GoaYachtWorld";
+  const ticket = ticketOf(b);
+  const isConfirmed = b.status === "confirmed";
+  const tokenPaid = tokenPaidOf(b);
+
   return (
     `Hi ${name},\n\n` +
     `Your booking with ${company} has been updated.\n\n` +
     `What changed:\n${changeLines.map((l) => `- ${l}`).join("\n")}\n\n` +
+    `Updated Booking Summary\n` +
+    `Ticket Number: ${ticket}\n` +
     `Booking Status: ${String(b.status).toUpperCase()}\n\n` +
     `${detailsBlock(b)}\n\n` +
-    (showAmounts
-      ? `Booking Price: Rs.${b.quotedAmount}/-\nToken Paid: Rs.${tokenPaidOf(b)}/-\nBalance Pending: Rs.${b.pendingAmount}/-\n\n`
-      : "") +
-    `View your ticket: ${TICKET_BASE_URL}/?ticket=${ticketOf(b)}\n\n` +
+    `Booking Price: Rs.${b.quotedAmount}/-\n` +
+    `Token Paid: Rs.${tokenPaid}/-\n` +
+    `Balance Pending: Rs.${b.pendingAmount}/-` +
+    (isConfirmed ? " (to be collected before boarding)" : "") +
+    (isConfirmed && b.yachtId?.boardingLocation ? `\n\nBoarding Location\n${b.yachtId.boardingLocation}` : "") +
+    parseExtras(b.extraDetails) +
+    `\n\nView your ticket: ${TICKET_BASE_URL}/?ticket=${ticket}\n\n` +
     `Thank you,\n${company}`
   );
 };
@@ -418,6 +501,26 @@ export const notifyBookingStatus = (bookingId, { initial = false, waitForPayment
   }
 };
 
+// Coalesces rapid back-to-back updates (e.g. reschedule + extraDetails in one save) into one WhatsApp message
+const UPDATE_COALESCE_MS = 1500;
+const pendingBookingUpdates = new Map();
+
+const mergeDefined = (base = {}, incoming = {}) => {
+  const out = { ...base };
+  for (const [k, v] of Object.entries(incoming || {})) {
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+};
+
+const keepEarliestDefined = (earliest = {}, incoming = {}) => {
+  const out = { ...earliest };
+  for (const [k, v] of Object.entries(incoming || {})) {
+    if (out[k] === undefined && v !== undefined) out[k] = v;
+  }
+  return out;
+};
+
 /**
  * Booking details or amount changed. `before` / `after` are snapshot() objects.
  * Nothing is sent if no tracked field changed. Pending and confirmed bookings
@@ -425,27 +528,39 @@ export const notifyBookingStatus = (bookingId, { initial = false, waitForPayment
  */
 export const notifyBookingUpdated = (bookingId, before, after) => {
   if (!enabled()) return;
-  const changes = buildChanges(before, after, { includeAmounts: amountsEnabled() });
-  if (!changes.length) return;
-  const amountChanged = changes.some((l) => /^(Booking Price|Token Amount)/.test(l));
+  const key = String(bookingId);
+  const existing = pendingBookingUpdates.get(key);
+  if (existing) clearTimeout(existing.timer);
 
-  run(async (final) => {
-    const booking = await loadBooking(bookingId);
-    if (!booking) return;
-    if (booking.status === "cancelled") return;
-    if (booking.status === "pending" && !pendingEnabled()) return;
+  const mergedBefore = existing ? keepEarliestDefined(existing.before, before) : mergeDefined({}, before);
+  const mergedAfter = existing ? mergeDefined(existing.after, after) : mergeDefined({}, after);
 
-    // Brand-new booking whose first message is still waiting to go out: that
-    // message will already show the latest details, so don't send an "update" first.
-    const told = await WaMessageLogModel.exists({ bookingId: booking._id, status: "sent", statusTo: { $ne: null } });
-    const created = createdAtOf(booking);
-    if (!told && created && Date.now() - new Date(created).getTime() < confirmDelayMs() + 60 * 1000) return;
+  const timer = setTimeout(() => {
+    pendingBookingUpdates.delete(key);
+    const changes = buildChanges(mergedBefore, mergedAfter, { includeAmounts: amountsEnabled() });
+    if (!changes.length) return;
 
-    return deliver(
-      booking,
-      "updated",
-      buildUpdatedMessage(booking, changes, { showAmounts: amountChanged }),
-      final
-    );
-  });
+    run(async (final) => {
+      const booking = await loadBooking(bookingId);
+      if (!booking) return;
+      if (booking.status === "cancelled") return;
+      if (booking.status === "pending" && !pendingEnabled()) return;
+
+      // Brand-new booking whose first message is still waiting to go out: that
+      // message will already show the latest details, so don't send an "update" first.
+      const told = await WaMessageLogModel.exists({ bookingId: booking._id, status: "sent", statusTo: { $ne: null } });
+      const created = createdAtOf(booking);
+      if (!told && created && Date.now() - new Date(created).getTime() < confirmDelayMs() + 60 * 1000) return;
+
+      return deliver(
+        booking,
+        "updated",
+        buildUpdatedMessage(booking, changes),
+        final
+      );
+    });
+  }, UPDATE_COALESCE_MS);
+  timer.unref?.();
+
+  pendingBookingUpdates.set(key, { before: mergedBefore, after: mergedAfter, timer });
 };
