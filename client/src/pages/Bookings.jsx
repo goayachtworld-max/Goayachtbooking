@@ -1382,6 +1382,12 @@ Goa Yacht World`;
                         </div>
                       )}
 
+                      {booking.companyNote && (
+                        <div style={{ margin: "0 12px 6px", padding: "5px 9px", borderRadius: 8, background: "#f1f5f9", border: "1px dashed #cbd5e1", fontSize: "0.7rem", color: "#334155", lineHeight: 1.35, wordBreak: "break-word" }}>
+                          <strong style={{ color: "#0f172a" }}>🔒 Company Note:</strong> {booking.companyNote}
+                        </div>
+                      )}
+
                       {/* ─ ROW 3: actions ─ */}
                       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-start", gap: 14, alignItems: "center", padding: "6px 12px 10px" }}>
                         <button title="View" onClick={() => handleViewDetails(booking)} style={{ width: 36, height: 36, borderRadius: "50%", border: "1.5px solid #e2e8f0", background: "#f8fafc", color: "#475569", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Eye size={15} /></button>
@@ -1550,6 +1556,12 @@ Goa Yacht World`;
                           </div>
                         );
                       })()}
+
+                      {booking.companyNote && (
+                        <div style={{ margin: "6px 0 4px", padding: "5px 9px", borderRadius: 8, background: "#f1f5f9", border: "1px dashed #cbd5e1", fontSize: "0.75rem", color: "#334155", lineHeight: 1.35, wordBreak: "break-word" }}>
+                          <strong style={{ color: "#0f172a" }}>🔒 Company Note:</strong> {booking.companyNote}
+                        </div>
+                      )}
 
                       <div className="d-flex gap-3 mt-1 align-items-center">
                         {/* VIEW */}

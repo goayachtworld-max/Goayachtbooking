@@ -97,6 +97,7 @@ function UpdateBooking() {
 
   const [selectedExtras, setSelectedExtras] = useState(parseExtrasFromNotes(booking?.extraDetails));
   const [manualNotes, setManualNotes]       = useState(extractNotesOnly(booking?.extraDetails));
+  const [companyNote, setCompanyNote]       = useState(booking?.companyNote || "");
   const [showExtraNotes, setShowExtraNotes] = useState(false);
   const [editLoading, setEditLoading]       = useState(false);
   const [numPeople, setNumPeople]           = useState(String(booking?.numPeople || ""));
@@ -153,6 +154,9 @@ function UpdateBooking() {
     Boolean(onBehalfEmployeeId) &&
     onBehalfEmployeeId !== String(booking?.employeeId?._id || booking?.employeeId || "");
 
+  const isCompanyNoteChanged = () =>
+    companyNote.trim() !== String(booking?.companyNote || "").trim();
+
   const isEditSubmitDisabled = () => {
     if (!customerData.name || !customerData.contact) return true;
     if (isAdmin) {
@@ -162,7 +166,7 @@ function UpdateBooking() {
       if (!finalStart || !finalEnd) return true;
       if (customTimeEnabled && toMin(finalStart) >= toMin(finalEnd)) return true;
     }
-    if (!isCustomerChanged() && !isBookingChanged() && !isExtrasChanged() && !isPaxChanged() && !isOnBehalfChanged()) return true;
+    if (!isCustomerChanged() && !isBookingChanged() && !isExtrasChanged() && !isPaxChanged() && !isOnBehalfChanged() && !isCompanyNoteChanged()) return true;
     return false;
   };
 
@@ -310,16 +314,18 @@ function UpdateBooking() {
         }
         await rescheduleBookingAPI(booking._id, { yachtId: bookingData.yachtId, date: bookingData.date, startTime: finalStart, endTime: finalEnd, extraDetails, skipWhatsApp }, token);
       }
-      if (isExtrasChanged() || isPaxChanged() || isOnBehalfChanged()) {
+      if (isExtrasChanged() || isPaxChanged() || isOnBehalfChanged() || isCompanyNoteChanged()) {
         const detailsPayload = { skipWhatsApp };
         if (isExtrasChanged()) detailsPayload.extraDetails = extraDetails;
         if (isPaxChanged()) detailsPayload.numPeople = Number(numPeople);
         if (isOnBehalfChanged()) detailsPayload.onBehalfEmployeeId = onBehalfEmployeeId;
+        if (isCompanyNoteChanged()) detailsPayload.companyNote = companyNote.trim();
         const updRes = await updateBookingExtrasAPI(booking._id, detailsPayload, token);
         const updBooking = updRes?.data?.booking;
         setLiveBooking((prev) => ({
           ...prev,
           ...(isPaxChanged() ? { numPeople: Number(numPeople) } : {}),
+          ...(isCompanyNoteChanged() ? { companyNote: companyNote.trim() } : {}),
           ...(updBooking?.employeeId ? { employeeId: updBooking.employeeId } : {}),
         }));
       }
@@ -950,6 +956,23 @@ function UpdateBooking() {
                     <textarea className={styles.textarea} rows={3} placeholder="Additional notes..." value={manualNotes} onChange={(e) => setManualNotes(e.target.value)} />
                   </div>
                 )}
+
+                <div className={styles.fieldGroup} style={{ marginTop: 4 }}>
+                  <label className={styles.label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <span>🔒 Company Note</span>
+                    <span style={{ fontSize: 11, fontWeight: 500, color: "#64748b", textTransform: "none" }}>
+                      Internal only · Not shown to customer
+                    </span>
+                  </label>
+                  <textarea
+                    className={styles.textarea}
+                    rows={2}
+                    maxLength={1000}
+                    placeholder="Internal note for company / team only…"
+                    value={companyNote}
+                    onChange={(e) => setCompanyNote(e.target.value)}
+                  />
+                </div>
 
                 <div className={styles.btnRow}>
                   <button type="submit" className={`${styles.btn} ${styles.btnPrimary}`} disabled={editLoading || isEditSubmitDisabled()} onClick={() => { sendWaRef.current = false; }}>

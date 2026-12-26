@@ -80,6 +80,12 @@ const bookingSchema = new mongoose.Schema({
     extraDetails: {
         type: String,
     },
+    companyNote: {
+        type: String,
+        trim: true,
+        maxlength: 1000,
+        default: "",
+    },
     tokenAmount: {
         type: Number,
         min: 0,

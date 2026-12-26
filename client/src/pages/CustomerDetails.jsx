@@ -255,7 +255,7 @@ export default function CustomerDetails() {
             </div>
 
             {/* Add-ons */}
-            {(incl.length > 0 || addons.length > 0 || notes) && (
+            {(incl.length > 0 || addons.length > 0 || notes || booking.companyNote) && (
               <div className="cd-card">
                 <SectionLabel>✦ Add-ons & Services</SectionLabel>
                 {incl.length > 0 && (
@@ -265,15 +265,21 @@ export default function CustomerDetails() {
                   </div>
                 )}
                 {addons.length > 0 && (
-                  <div className={`cd-addons-section${!notes ? " cd-addons-last" : ""}`}>
+                  <div className={`cd-addons-section${!notes && !booking.companyNote ? " cd-addons-last" : ""}`}>
                     <div className="cd-addons-heading cd-addons-amber">Paid Add-ons</div>
                     <div>{addons.map((item, i) => <Chip key={i} variant="amber">{item.replace(/^-\s*/, "")}</Chip>)}</div>
                   </div>
                 )}
                 {notes && (
-                  <div className="cd-notes-box">
+                  <div className="cd-notes-box" style={booking.companyNote ? { marginBottom: 10 } : undefined}>
                     <div className="cd-notes-label">Note</div>
                     <div className="cd-notes-text">{notes}</div>
+                  </div>
+                )}
+                {booking.companyNote && (
+                  <div className="cd-notes-box" style={{ background: "#f1f5f9", borderStyle: "dashed", borderColor: "#cbd5e1" }}>
+                    <div className="cd-notes-label" style={{ color: "#334155" }}>🔒 Company Note (Internal Only)</div>
+                    <div className="cd-notes-text">{booking.companyNote}</div>
                   </div>
                 )}
               </div>

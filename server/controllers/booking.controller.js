@@ -31,6 +31,7 @@ export const createBooking = async (req, res, next) => {
       numPeople,
       onBehalfEmployeeId,
       extraDetails,
+      companyNote,
       tokenAmount,
       bookingStatus: incomingBookingStatus,
       sailingHours,
@@ -139,6 +140,7 @@ export const createBooking = async (req, res, next) => {
       tripStatus,
       numPeople,
       extraDetails,
+      ...(companyNote !== undefined && { companyNote: String(companyNote).trim() }),
       ...(tokenAmount && { tokenAmount: Number(tokenAmount) }),
       ...(sailingHours != null && { sailingHours: Number(sailingHours) }),
       ...(anchoringHours != null && { anchoringHours: Number(anchoringHours) }),
@@ -421,6 +423,7 @@ export const getPublicBookingByTicket = async (req, res) => {
 
     // 1️⃣ Try new system (FAST)
     let booking = await BookingModel.findOne({ ticketNo: ticket })
+      .select("-companyNote")
       .populate("yachtId", "name boardingLocation contactPersonName contactPersonNumber")
       .populate("company : ", "name disclaimer")
       .populate("customerId", "name contact email alternateContact")
@@ -444,6 +447,7 @@ export const getPublicBookingByTicket = async (req, res) => {
     }
 
     booking = await BookingModel.findById(fallback[0]._id)
+      .select("-companyNote")
       .populate("yachtId", "name boardingLocation contactPersonName contactPersonNumber")
       .populate("company : ", "name disclaimer")
       .populate("customerId", "name contact email alternateContact")
@@ -588,18 +592,19 @@ export const updateBookingYachtInfo = async (req, res, next) => {
 export const updateBookingExtraDetails = async (req, res, next) => {
   try {
     const { bookingId } = req.params;
-    const { extraDetails, numPeople, onBehalfEmployeeId } = req.body;
+    const { extraDetails, numPeople, onBehalfEmployeeId, companyNote } = req.body;
 
     console.log("Extra update is called");
 
     if (
       extraDetails === undefined &&
       numPeople === undefined &&
-      onBehalfEmployeeId === undefined
+      onBehalfEmployeeId === undefined &&
+      companyNote === undefined
     ) {
       return res
         .status(400)
-        .json({ success: false, message: "Extra details, PAX, or On Behalf employee required" });
+        .json({ success: false, message: "Extra details, PAX, Company Note, or On Behalf employee required" });
     }
 
     // 1️⃣ Fetch booking
@@ -654,12 +659,14 @@ export const updateBookingExtraDetails = async (req, res, next) => {
     }
 
     const waBefore = snapshot(booking);
+    const prevCompanyNote = String(booking.companyNote || "");
     if (extraDetails !== undefined) booking.extraDetails = extraDetails;
     if (numPeople !== undefined) booking.numPeople = Number(numPeople);
+    if (companyNote !== undefined) booking.companyNote = String(companyNote).trim();
     await booking.save();
     await booking.populate("employeeId", "name type");
 
-    // WhatsApp: group size / inclusions changed (internal agent reassignment does not notify customer)
+    // WhatsApp: group size / inclusions changed (internal agent reassignment and companyNote do not notify customer)
     if (
       (extraDetails !== undefined || numPeople !== undefined) &&
       !silentRequested(req)
@@ -667,10 +674,15 @@ export const updateBookingExtraDetails = async (req, res, next) => {
       notifyBookingUpdated(booking._id, waBefore, snapshot(booking));
     }
 
-    const detailDiff = diffText(waBefore, snapshot(booking), [
-      ["numPeople", "Guests"],
-      ["extraDetails", "Extra details", "edited"],
-    ]);
+    const detailDiff = diffText(
+      { ...waBefore, companyNote: prevCompanyNote },
+      { ...snapshot(booking), companyNote: String(booking.companyNote || "") },
+      [
+        ["numPeople", "Guests"],
+        ["extraDetails", "Extra details", "edited"],
+        ["companyNote", "Company note", "edited"],
+      ]
+    );
     const historyNote = [detailDiff, agentDiff].filter(Boolean).join("; ");
     logBooking(req, booking, "details", historyNote);
 

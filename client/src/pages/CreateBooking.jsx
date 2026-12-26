@@ -82,6 +82,7 @@ function CreateBooking() {
   const [selectedExtras, setSelectedExtras] = useState(DEFAULT_INCLUSIONS);
 
   const [manualNotes, setManualNotes] = useState(prefill.leadNotes || "");
+  const [companyNote, setCompanyNote] = useState("");
 
   const handleExtraToggle = (label) => {
     setSelectedExtras((prev) =>
@@ -499,6 +500,7 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
         numPeople: Number(formData.numPeople),
         onBehalfEmployeeId: formData.onBehalfEmployeeId || null,
         extraDetails,
+        ...(companyNote.trim() && { companyNote: companyNote.trim() }),
         ...(isAdmin && { bookingStatus: formData.bookingStatus }),
         ...(isQuotationNow && formData.tokenAmount && { tokenAmount: Number(formData.tokenAmount) }),
         // Dynamic pricing breakdown
@@ -1398,6 +1400,22 @@ ${manualNotes ? `Notes:\n${manualNotes}` : ""}
                     </div>
                   </div>
                 )}
+
+                <div className="cb-f" style={{ marginTop: 14, paddingTop: 12, borderTop: "1px dashed #cbd5e1" }}>
+                  <label className="cb-lbl" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                    <span>🔒 Company Note</span>
+                    <span style={{ fontSize: 11, fontWeight: 500, color: "#64748b" }}>Internal only · Not shown to customer</span>
+                  </label>
+                  <textarea
+                    className="cb-inp"
+                    rows={2}
+                    maxLength={1000}
+                    style={{ resize: "vertical" }}
+                    placeholder="Internal note for company / team only…"
+                    value={companyNote}
+                    onChange={(e) => setCompanyNote(e.target.value)}
+                  />
+                </div>
               </div>
             </div>
 
